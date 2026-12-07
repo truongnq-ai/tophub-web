@@ -149,6 +149,20 @@ export function TechnologyCalculator({
     () => TECHNOLOGY_BRANCHES.filter((b) => b.tier === "advanced"),
     []
   );
+  const seasonBranches = React.useMemo(
+    () => TECHNOLOGY_BRANCHES.filter((b) => b.tier === "season"),
+    []
+  );
+  const branchById = React.useMemo(
+    () => new Map(TECHNOLOGY_BRANCHES.map((b) => [b.id, b])),
+    []
+  );
+  const totalBranchesCount = TECHNOLOGY_BRANCHES.length;
+  const totalNodesCount = TECHNOLOGY_NODES.length;
+  const totalStepsCount = React.useMemo(
+    () => TECHNOLOGY_NODES.reduce((sum, n) => sum + n.maxLevel, 0),
+    []
+  );
 
   const branchTreeRows = React.useMemo(() => {
     const nodes = getTechnologyNodesByBranch(selectedBranchId);
@@ -209,8 +223,8 @@ export function TechnologyCalculator({
             <CalculatorInfoPopover
               title={
                 isVi
-                  ? "Cơ Chế Thời Gian, Tài Nguyên & 8 Nhánh Viện Nghiên Cứu"
-                  : "Research Time, Resource Formulas & 8 Research Cottage Trees"
+                  ? `Cơ Chế Thời Gian, Tài Nguyên & ${totalBranchesCount} Nhánh Viện Nghiên Cứu`
+                  : `Research Time, Resource Formulas & ${totalBranchesCount} Research Cottage Trees`
               }
               locale={locale}
               triggerLabel={isVi ? "Bảng tra cứu" : "Reference Guide"}
@@ -249,13 +263,13 @@ export function TechnologyCalculator({
                 <div className="rounded-xl bg-muted/50 p-3.5 space-y-2">
                   <p className="font-heading font-bold text-foreground">
                     {isVi
-                      ? "2. Cấu trúc 8 Nhánh Viện Nghiên Cứu & 2 Đội Nghiên Cứu Cố Định"
-                      : "2. 8 Research Cottage Branches & Fixed 2 Research Queues"}
+                      ? `2. Cấu trúc ${totalBranchesCount} Nhánh Viện Nghiên Cứu & 2 Đội Nghiên Cứu Cố Định`
+                      : `2. ${totalBranchesCount} Research Cottage Branches & Fixed 2 Research Queues`}
                   </p>
                   <p className="text-muted-foreground">
                     {isVi
-                      ? "Bao gồm 4 nhánh Cơ Bản (Nghiên Cứu Chiến Đấu, Kinh Tế, Phát Triển, Tăng Cường Đội) và 4 nhánh Nâng Cao (Biểu Dương Quân Bị, Cuộc Chiến Quân Bị, Lính, Anh Hùng) với tổng cộng 190 công nghệ và 942 cấp độ."
-                      : "Covers 4 Basic branches (Combat Research, Economy, Growth, Queue Boost) and 4 Advanced branches (Arms Race Commendation, Arms Race Preparation, Soldiers, Heroes) across 190 nodes and 942 upgrade steps."}
+                      ? `Bao gồm 4 nhánh Cơ Bản (Nghiên Cứu Chiến Đấu, Kinh Tế, Phát Triển, Tăng Cường Đội), 4 nhánh Nâng Cao (Biểu Dương Quân Bị, Cuộc Chiến Quân Bị, Lính, Anh Hùng) và ${seasonBranches.length} nhánh Mùa Giải (Hắc Ảnh Đại Cổ Thụ S1) với tổng cộng ${totalNodesCount} công nghệ và ${totalStepsCount} cấp độ.`
+                      : `Covers 4 Basic branches (Combat Research, Economy, Growth, Queue Boost), 4 Advanced branches (Arms Race Commendation, Arms Race Preparation, Soldiers, Heroes), and ${seasonBranches.length} Season branch (Dark Shadow Great Tree S1) across ${totalNodesCount} nodes and ${totalStepsCount} upgrade steps.`}
                   </p>
                 </div>
               </div>
@@ -675,8 +689,8 @@ export function TechnologyCalculator({
                     <GitBranch className="h-4 w-4" aria-hidden="true" />
                     <span>
                       {isVi
-                        ? "Đổi công nghệ (8 Nhánh • 190 Node)"
-                        : "Switch Tech (8 Branches • 190 Nodes)"}
+                        ? `Đổi công nghệ (${totalBranchesCount} Nhánh • ${totalNodesCount} Node)`
+                        : `Switch Tech (${totalBranchesCount} Branches • ${totalNodesCount} Nodes)`}
                     </span>
                   </button>
                 </div>
@@ -715,39 +729,53 @@ export function TechnologyCalculator({
                     </div>
                   </div>
 
-                  {/* Bonus Attributes Cards */}
+                  {/* Bonus Attributes Cards OR Unlock Effect Card */}
                   <div className="space-y-2">
-                    {plan.attributeGains.map((attr) => (
-                      <div
-                        key={attr.attrId}
-                        className="rounded-xl bg-card p-3 ring-1 ring-slate-200/70 dark:ring-slate-700/60"
-                      >
-                        <div className="text-xs font-sans font-semibold text-muted-foreground leading-snug">
-                          {attr.label[locale]}
-                        </div>
-                        <div className="mt-1 flex flex-wrap items-baseline gap-1.5">
-                          <span className="font-mono text-base font-black tabular-nums text-amber-900 dark:text-amber-200">
-                            {formatAttributeValue(
-                              attr.currentValue,
-                              attr.isPercent
-                            )}
-                          </span>
-                          {attr.deltaValue > 0 ? (
-                            <span className="font-mono text-sm font-black tabular-nums text-emerald-600 dark:text-emerald-400">
-                              +
+                    {plan.attributeGains.length > 0 ? (
+                      plan.attributeGains.map((attr) => (
+                        <div
+                          key={attr.attrId}
+                          className="rounded-xl bg-card p-3 ring-1 ring-slate-200/70 dark:ring-slate-700/60"
+                        >
+                          <div className="text-xs font-sans font-semibold text-muted-foreground leading-snug">
+                            {attr.label[locale]}
+                          </div>
+                          <div className="mt-1 flex flex-wrap items-baseline gap-1.5">
+                            <span className="font-mono text-base font-black tabular-nums text-amber-900 dark:text-amber-200">
                               {formatAttributeValue(
-                                attr.deltaValue,
+                                attr.currentValue,
                                 attr.isPercent
                               )}
                             </span>
-                          ) : (
-                            <span className="text-xs font-sans text-muted-foreground">
-                              ({isVi ? "Giữ nguyên" : "Unchanged"})
-                            </span>
-                          )}
+                            {attr.deltaValue > 0 ? (
+                              <span className="font-mono text-sm font-black tabular-nums text-emerald-600 dark:text-emerald-400">
+                                +
+                                {formatAttributeValue(
+                                  attr.deltaValue,
+                                  attr.isPercent
+                                )}
+                              </span>
+                            ) : (
+                              <span className="text-xs font-sans text-muted-foreground">
+                                ({isVi ? "Giữ nguyên" : "Unchanged"})
+                              </span>
+                            )}
+                          </div>
                         </div>
+                      ))
+                    ) : plan.node.description ? (
+                      <div
+                        data-testid={`tech-queue-${idx + 1}-unlock-desc`}
+                        className="rounded-xl bg-amber-500/10 p-3 ring-1 ring-amber-500/30"
+                      >
+                        <div className="text-xs font-sans font-bold text-amber-800 dark:text-amber-300">
+                          {isVi ? "Hiệu ứng mở khóa" : "Unlock Effect"}
+                        </div>
+                        <p className="mt-1 text-xs sm:text-sm font-sans leading-relaxed text-foreground">
+                          {plan.node.description[locale]}
+                        </p>
                       </div>
-                    ))}
+                    ) : null}
                   </div>
                 </div>
 
@@ -1208,8 +1236,8 @@ export function TechnologyCalculator({
                   </h3>
                   <p className="text-xs font-sans text-muted-foreground">
                     {isVi
-                      ? "8 nhánh công nghệ (4 Cơ Bản • 4 Nâng Cao) & sơ đồ cây 3 cột chuẩn tọa độ trong game"
-                      : "8 Research Branches (4 Basic • 4 Advanced) & authentic 3-column in-game tree layout"}
+                      ? `${totalBranchesCount} nhánh công nghệ (4 Cơ Bản • 4 Nâng Cao • ${seasonBranches.length} Mùa Giải) & sơ đồ cây 3 cột chuẩn tọa độ trong game`
+                      : `${totalBranchesCount} Research Branches (4 Basic • 4 Advanced • ${seasonBranches.length} Season) & authentic 3-column in-game tree layout`}
                   </p>
                 </div>
               </div>
@@ -1234,11 +1262,12 @@ export function TechnologyCalculator({
               />
               <input
                 type="text"
+                data-testid="tech-picker-search-input"
                 value={pickerSearch}
                 placeholder={
                   isVi
-                    ? "Tìm nhanh tên công nghệ trong 190 node (VD: Tốc độ Nghiên Cứu, Lv Lính Bộ Tộc, Điểm Công Nghệ)..."
-                    : "Instant search across all 190 tech nodes (e.g. Research Speed, Horde Troop Level)..."
+                    ? `Tìm nhanh tên công nghệ trong ${totalNodesCount} node (VD: Tốc độ Nghiên Cứu, Lv Lính Bộ Tộc, Bão Sa Mạc)...`
+                    : `Instant search across all ${totalNodesCount} tech nodes (e.g. Research Speed, Horde Troop Level, Sandstorm)...`
                 }
                 onChange={(e) => setPickerSearch(e.target.value)}
                 className="h-11 min-h-[44px] w-full rounded-xl bg-muted/50 pl-10 pr-3 text-base font-sans text-foreground focus:outline-none focus:ring-2 focus:ring-amber-500/40"
@@ -1284,7 +1313,10 @@ export function TechnologyCalculator({
                           showFactionBadge={false}
                         />
                         <div className="min-w-0 flex-1">
-                          <div className="truncate text-xs sm:text-sm font-heading font-bold text-foreground">
+                          <div
+                            data-testid={`tech-branch-label-${b.id}`}
+                            className="truncate text-xs sm:text-sm font-heading font-bold text-foreground"
+                          >
                             {b.name[locale]}
                           </div>
                           <div className="font-mono text-xs font-bold text-sky-700 dark:text-sky-300">
@@ -1334,7 +1366,10 @@ export function TechnologyCalculator({
                           showFactionBadge={false}
                         />
                         <div className="min-w-0 flex-1">
-                          <div className="truncate text-xs sm:text-sm font-heading font-bold text-foreground">
+                          <div
+                            data-testid={`tech-branch-label-${b.id}`}
+                            className="truncate text-xs sm:text-sm font-heading font-bold text-foreground"
+                          >
                             {b.name[locale]}
                           </div>
                           <div className="font-mono text-xs font-bold text-purple-700 dark:text-purple-300">
@@ -1346,6 +1381,62 @@ export function TechnologyCalculator({
                   })}
                 </div>
               </div>
+
+              {/* Tier 3: Season Branches (Emerald / Seasonal tone) */}
+              {seasonBranches.length > 0 ? (
+                <div className="space-y-1.5 pt-1">
+                  <div className="flex items-center justify-between px-1">
+                    <span className="text-xs font-sans font-black uppercase tracking-wide text-emerald-700 dark:text-emerald-300">
+                      {isVi
+                        ? `Tầng Mùa Giải (${seasonBranches.length} Nhánh Theo Mùa)`
+                        : `Season Tier (${seasonBranches.length} Seasonal ${seasonBranches.length > 1 ? "Branches" : "Branch"})`}
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">
+                    {seasonBranches.map((b) => {
+                      const isSelected = selectedBranchId === b.id && !searchResults;
+                      return (
+                        <button
+                          key={b.id}
+                          type="button"
+                          data-testid="tech-branch-card"
+                          onClick={() => {
+                            setSelectedBranchId(b.id);
+                            setPickerSearch("");
+                          }}
+                          className={cn(
+                            "flex items-center gap-2.5 rounded-xl p-2 text-left min-h-[54px] transition-all cursor-pointer",
+                            isSelected
+                              ? "bg-emerald-500/25 ring-2 ring-amber-400 shadow-sm"
+                              : "bg-emerald-500/10 hover:bg-emerald-500/15 ring-1 ring-emerald-500/25"
+                          )}
+                        >
+                          <GameAssetFrame
+                            src={b.icon}
+                            alt={b.name[locale]}
+                            rarity="legendary"
+                            size="sm"
+                            shape="item"
+                            showFactionBadge={false}
+                          />
+                          <div className="min-w-0 flex-1">
+                            <div
+                              data-testid={`tech-branch-label-${b.id}`}
+                              className="truncate text-xs sm:text-sm font-heading font-bold text-foreground"
+                            >
+                              {b.name[locale]}
+                            </div>
+                            <div className="font-mono text-xs font-bold text-emerald-700 dark:text-emerald-300">
+                              {b.seasonNumber ? `S${b.seasonNumber} • ` : ""}
+                              {b.nodeCount} nodes
+                            </div>
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              ) : null}
             </div>
 
             {/* Option 3: Native 3-Column Game Tree OR Search Results */}
@@ -1354,6 +1445,7 @@ export function TechnologyCalculator({
                 <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
                   {searchResults.map((node) => {
                     const isSelected = activePickerQueue.nodeId === node.id;
+                    const nodeBranch = branchById.get(node.branchId);
                     return (
                       <button
                         key={node.id}
@@ -1389,6 +1481,24 @@ export function TechnologyCalculator({
                                 : `Row ${node.row} • Col ${node.col}`}
                             </span>
                           </div>
+                          {nodeBranch ? (
+                            <div className="mt-1">
+                              <span
+                                data-testid={`tech-search-branch-badge-${node.id}`}
+                                className={cn(
+                                  "inline-block max-w-full truncate rounded-md px-1.5 py-0.5 text-xs font-sans font-bold",
+                                  nodeBranch.tier === "season"
+                                    ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
+                                    : nodeBranch.tier === "advanced"
+                                    ? "bg-purple-500/15 text-purple-700 dark:text-purple-300"
+                                    : "bg-sky-500/15 text-sky-700 dark:text-sky-300"
+                                )}
+                              >
+                                {nodeBranch.seasonNumber ? `S${nodeBranch.seasonNumber} • ` : ""}
+                                {nodeBranch.name[locale]}
+                              </span>
+                            </div>
+                          ) : null}
                         </div>
                       </button>
                     );

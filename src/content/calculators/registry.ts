@@ -1346,16 +1346,16 @@ export const CALCULATOR_ZONES: CalculatorZone[] = [
               en: "8.2 Technology",
             },
             fullTitle: {
-              vi: "8.2 Công Nghệ & Quy Hoạch 2 Đội Nghiên Cứu (8 Nhánh • 190 Node)",
-              en: "8.2 Technology & Dual-Queue Research Planner (8 Branches • 190 Nodes)",
+              vi: "8.2 Công Nghệ & Quy Hoạch 2 Đội Nghiên Cứu (Cơ Bản • Nâng Cao • Mùa Giải S1)",
+              en: "8.2 Technology & Dual-Queue Research Planner (Basic • Advanced • Season 1)",
             },
             summary: {
-              vi: "Tính chính xác lượng Tinh Chất Rồng cần cho Cây Viện Huy Hoàng (5,422 viên) và Cây Quân Đoàn T11 (4,677 viên) để mở khóa binh chủng Bậc 11.",
-              en: "Calculate exact Dragon Essence required for the Brilliance Institute tree (5,422) and T11 Legion tree (4,677) to unlock Tier 11 troops.",
+              vi: "Tính Gỗ, Đá, Ruby, thời gian thực tế sau trợ giúp hội và dây chuyền điều kiện cho toàn bộ 9 nhánh Viện Nghiên Cứu (4 Cơ Bản, 4 Nâng Cao & Mùa Giải S1 Hắc Ảnh Đại Cổ Thụ).",
+              en: "Calculate Timber, Stone, Ruby, alliance-helped duration, and prerequisite chains across all 9 Research Cottage branches (4 Basic, 4 Advanced & Season 1 Dark Shadow Great Tree).",
             },
             dataSourceTab: {
-              vi: "Tab DE-Dust — Cây Viện Huy Hoàng & Khoa Kỹ T11",
-              en: "DE-Dust Tab — Brilliance & T11 Tech Trees",
+              vi: "Viện Nghiên Cứu — 4 Cơ Bản, 4 Nâng Cao & Mùa Giải S1",
+              en: "Research Cottage — 4 Basic, 4 Advanced & Season 1",
             },
             materials: [
               CALCULATOR_MATERIALS.timber,
@@ -1365,19 +1365,19 @@ export const CALCULATOR_ZONES: CalculatorZone[] = [
             exampleCase: {
               vi: {
                 question:
-                  "Cần tích trữ còn thiếu bao nhiêu Tinh Chất Rồng trong Cây Viện Huy Hoàng (5,422 viên) và Cây Quân Đoàn (4,677 viên) để mở khóa Lính Bậc 11 (T11)?",
+                  "Nâng cấp nhánh Mùa Giải S1 (Hắc Ảnh Đại Cổ Thụ) hoặc mở khóa điều kiện các nhánh Cơ Bản / Nâng Cao cần bao nhiêu Gỗ, Đá, Ruby và thời gian tăng tốc?",
                 inputPreview:
-                  "Mục tiêu: Mở khóa Lính T11 • Nhánh Viện Huy Hoàng & Nhánh Quân Đoàn hiện tại",
+                  "Đội NC #1 & #2 • Tốc độ nghiên cứu: +80% • Giảm chi phí: -5% • 20 lượt trợ giúp",
                 outputPreview:
-                  "Số Tinh Chất Rồng đã dùng, số còn thiếu đến mốc T11 & số tuần dự kiến hoàn tất",
+                  "Tổng Gỗ / Đá / Ruby, thời gian sau trợ giúp, Kim Cương mua đứt & cây điều kiện tiên quyết",
               },
               en: {
                 question:
-                  "How much Dragon Essence is still needed across the Brilliance Institute tree (5,422) and T11 Legion tree (4,677) to unlock Tier 11 Troops?",
+                  "How much Timber, Stone, Ruby, and speedup time are required to upgrade the Season 1 (Dark Shadow Great Tree) or Basic / Advanced research branches?",
                 inputPreview:
-                  "Target: T11 Troop Unlock • Current Brilliance Institute & Legion Tech nodes",
+                  "Queues #1 & #2 • Research Speed: +80% • Cost Reduction: -5% • 20 Alliance Helps",
                 outputPreview:
-                  "Dragon Essence spent vs. remaining to T11 unlock & estimated completion weeks",
+                  "Total Timber / Stone / Ruby, after-help duration, instant diamonds & prerequisite chain",
               },
             },
             status: "ready",

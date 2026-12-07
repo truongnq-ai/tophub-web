@@ -1,3 +1,5 @@
+import fs from "node:fs";
+import path from "node:path";
 import React from "react";
 import { render, screen, fireEvent } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
@@ -42,15 +44,22 @@ describe("8.2 Công nghệ (Technology Dual-Queue Research Planner)", () => {
     expect(adjAlias.prev?.code).toBe("8.1");
   });
 
-  it("loads all 8 Research Cottage branches (4 Basic + 4 Advanced) and 190 nodes with 3-column grid coordinates", () => {
-    expect(TECHNOLOGY_BRANCHES.length).toBe(8);
+  it("loads all 9 Research Cottage branches (4 Basic + 4 Advanced + 1 Season S1) and 222 nodes with verified disk icons", () => {
+    expect(TECHNOLOGY_BRANCHES.length).toBe(9);
     expect(TECHNOLOGY_BRANCHES.filter((b) => b.tier === "basic").length).toBe(4);
     expect(TECHNOLOGY_BRANCHES.filter((b) => b.tier === "advanced").length).toBe(4);
-    expect(TECHNOLOGY_NODES.length).toBe(190);
+    const seasonBranches = TECHNOLOGY_BRANCHES.filter((b) => b.tier === "season");
+    expect(seasonBranches.length).toBe(1);
+    expect(seasonBranches[0]?.id).toBe(501);
+    expect(seasonBranches[0]?.seasonNumber).toBe(1);
+    expect(TECHNOLOGY_NODES.length).toBe(222);
 
+    const publicDir = path.resolve(__dirname, "../public");
     for (const branch of TECHNOLOGY_BRANCHES) {
       expect(VI_DIACRITIC_REGEX.test(branch.name.en)).toBe(false);
       expect(VI_DIACRITIC_REGEX.test(branch.description.en)).toBe(false);
+      const diskPath = path.join(publicDir, branch.icon.replace(/^\//, ""));
+      expect(fs.existsSync(diskPath), `Missing branch icon: ${branch.icon}`).toBe(true);
     }
 
     for (const node of TECHNOLOGY_NODES) {
@@ -59,6 +68,11 @@ describe("8.2 Công nghệ (Technology Dual-Queue Research Planner)", () => {
       expect(node.maxLevel).toBeGreaterThanOrEqual(1);
       expect(node.icon.startsWith("/images/tech/research/")).toBe(true);
       expect(VI_DIACRITIC_REGEX.test(node.name.en)).toBe(false);
+      if (node.description) {
+        expect(VI_DIACRITIC_REGEX.test(node.description.en)).toBe(false);
+      }
+      const diskPath = path.join(publicDir, node.icon.replace(/^\//, ""));
+      expect(fs.existsSync(diskPath), `Missing node icon: ${node.icon}`).toBe(true);
     }
   });
 
@@ -160,7 +174,7 @@ describe("8.2 Công nghệ (Technology Dual-Queue Research Planner)", () => {
     // Open Tech Tree Picker Modal for Queue 1
     fireEvent.click(screen.getByTestId("tech-queue-1-open-picker-btn"));
     expect(screen.getByTestId("technology-picker-modal")).not.toBeNull();
-    expect(screen.getAllByTestId("tech-branch-card").length).toBe(8);
+    expect(screen.getAllByTestId("tech-branch-card").length).toBe(9);
     expect(screen.getByTestId("tech-tree-3col-grid")).not.toBeNull();
 
     // Select converging node 213004 (Tốc độ Nghiên Cứu I) in Queue 1
@@ -194,5 +208,78 @@ describe("8.2 Công nghệ (Technology Dual-Queue Research Planner)", () => {
     expect(screen.getAllByText("Effective Time").length).toBe(2);
     expect(screen.getAllByText("After Help 20/20").length).toBe(2);
     expect(getMaxBorderedContainerDepth(container)).toBeLessThanOrEqual(1);
+  });
+
+  it("computes exact S1 Season Tech costs, attributes, and unlock descriptions (5010102 & 5010302)", () => {
+    const s1EntryPlan = computeTechQueueUpgradePlan(
+      {
+        queueId: "tech-s1-1",
+        nodeId: 5010102,
+        fromLevel: 0,
+        toLevel: 5,
+      },
+      { researchSpeedPct: 0, costReductionPct: 0, helpCount: 0 }
+    );
+    expect(s1EntryPlan.branch.id).toBe(501);
+    expect(s1EntryPlan.branch.tier).toBe("season");
+    expect(s1EntryPlan.requiredCottageLevel).toBe(20);
+    expect(s1EntryPlan.deltaFightforce).toBe(300);
+    expect(s1EntryPlan.discountedCosts.timber).toBe(115850);
+    expect(s1EntryPlan.discountedCosts.stone).toBe(115850);
+    expect(s1EntryPlan.discountedCosts.ruby).toBe(167915);
+    expect(s1EntryPlan.baseTimeSeconds).toBe(20827);
+    expect(s1EntryPlan.attributeGains.map((a) => [a.attrId, a.deltaValue])).toEqual([
+      [1148, 10],
+      [1151, 50],
+    ]);
+
+    const s1UnlockPlan = computeTechQueueUpgradePlan(
+      {
+        queueId: "tech-s1-2",
+        nodeId: 5010302,
+        fromLevel: 0,
+        toLevel: 2,
+      },
+      DEFAULT_TECH_GLOBAL_BUFFS
+    );
+    expect(s1UnlockPlan.attributeGains).toEqual([]);
+    expect(s1UnlockPlan.node.description?.vi.length).toBeGreaterThan(0);
+    expect(s1UnlockPlan.node.description?.en.length).toBeGreaterThan(0);
+    expect(s1UnlockPlan.prerequisites.map((p) => p.nodeId).sort()).toEqual([
+      5010201,
+      5010203,
+    ]);
+  });
+
+  it("renders Tier 3 Season S1 branch, distinguishes duplicate search names with branch badges, and displays unlock description for 5010302", () => {
+    const found = getCalculatorToolBySlug("castle-tech", "technology")!;
+    const { container } = render(
+      <TechnologyCalculator
+        zone={found.zone}
+        category={found.category}
+        tool={found.tool}
+        locale="vi"
+      />
+    );
+
+    fireEvent.click(screen.getByTestId("tech-queue-1-open-picker-btn"));
+    expect(screen.getAllByTestId("tech-branch-card").length).toBe(9);
+    expect(screen.getByText(/Tầng Mùa Giải/i)).not.toBeNull();
+
+    fireEvent.click(screen.getByTestId("tech-branch-label-501"));
+    expect(screen.getByTestId("tech-tree-node-5010102")).not.toBeNull();
+
+    const searchInput = screen.getByTestId("tech-picker-search-input");
+    fireEvent.change(searchInput, { target: { value: "Tốc độ Nghiên Cứu I" } });
+    expect(screen.getByTestId("tech-search-branch-badge-5010201")).not.toBeNull();
+    expect(screen.getByTestId("tech-search-branch-badge-213004")).not.toBeNull();
+
+    fireEvent.change(searchInput, { target: { value: "" } });
+    fireEvent.click(screen.getByTestId("tech-branch-label-501"));
+    fireEvent.click(screen.getByTestId("tech-tree-node-5010302"));
+    expect(screen.getByTestId("tech-queue-1-unlock-desc")).not.toBeNull();
+    expect(getMaxBorderedContainerDepth(container)).toBeLessThanOrEqual(1);
+    expect(findMicroTextElements(container)).toEqual([]);
+    expect(findMonoElementsWithVietnamese(container)).toEqual([]);
   });
 });
