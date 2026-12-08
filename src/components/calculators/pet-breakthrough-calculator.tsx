@@ -1,47 +1,47 @@
 "use client";
 
-import React, { useState, useMemo } from "react";
-import Image from "next/image";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
+  AlertCircle,
+  ArrowLeft,
+  BookOpen,
+  CheckCircle2,
+  ChevronDown,
+  Layers,
   RotateCcw,
   Sparkles,
-  Trophy,
-  Layers,
-  ChevronDown,
-  ChevronUp,
-  CheckCircle2,
-  AlertCircle,
-  Flame,
-  Shield,
-  Zap,
-  Swords,
-  Crown,
+  X,
 } from "lucide-react";
 import {
   PET_CATALOG,
-  PET_BREAK_MILESTONES,
   calculatePetBreakthroughUpgrade,
+  clampPetBreakRange,
+  getPetBreakMilestones,
   getPetById,
+  getPetMilestoneLabel,
+  getPetSkillMilestonesSummary,
+  type PetBreakProfileId,
   type PetDefinition,
   type PetFaction,
-  type PetBreakMilestone,
 } from "@/content/calculators/pets-data";
+import { CALCULATOR_MATERIALS } from "@/content/calculators/registry";
 import type {
   CalculatorCategory,
   CalculatorLocale,
   CalculatorToolItem,
   CalculatorZone,
 } from "@/content/calculators/types";
+import { GameAssetFrame } from "@/components/guides/media/game-asset-frame";
+import { Input } from "@/components/ui/input";
 import {
   cn,
-  formatExactNumber,
   formatCompactNumber,
+  formatExactNumber,
   parseCompactNumberInput,
 } from "@/lib/utils";
 import {
   CALC_MD3,
   CalculatorToolHeader,
-  CalculatorStepperButton,
 } from "./calculator-md3-primitives";
 import { CalculatorInfoPopover } from "./calculator-info-popover";
 import { PetBreakthroughStarTrack } from "./pet-breakthrough-star-track";
@@ -53,123 +53,529 @@ export interface PetBreakthroughCalculatorProps {
   readonly locale: CalculatorLocale;
 }
 
-const FACTION_FILTERS: Array<{ id: "all" | PetFaction; labelVi: string; labelEn: string }> = [
-  { id: "all", labelVi: "Tất Cả (21)", labelEn: "All (21)" },
-  { id: "league", labelVi: "Liên Minh (7)", labelEn: "League (7)" },
-  { id: "horde", labelVi: "Bộ Tộc (6)", labelEn: "Horde (6)" },
-  { id: "nature", labelVi: "Thiên Nhiên (7)", labelEn: "Nature (7)" },
-  { id: "special", labelVi: "Đặc Biệt (1)", labelEn: "Special (1)" },
+const DEFAULT_PET_ID = 840007;
+const DEFAULT_FROM_BREAK = 5;
+const DEFAULT_TO_BREAK = 16;
+const STORAGE_KEY = "tophub:calc:pet-breakthrough:v2";
+
+interface FactionMeta {
+  readonly id: PetFaction;
+  readonly labelVi: string;
+  readonly labelEn: string;
+  readonly badgeClass: string;
+}
+
+const FACTION_METADATA: readonly FactionMeta[] = [
+  {
+    id: "league",
+    labelVi: "Liên Minh",
+    labelEn: "League",
+    badgeClass: "bg-sky-500/15 text-sky-700 dark:text-sky-300",
+  },
+  {
+    id: "horde",
+    labelVi: "Bộ Tộc",
+    labelEn: "Horde",
+    badgeClass: "bg-rose-500/15 text-rose-700 dark:text-rose-300",
+  },
+  {
+    id: "nature",
+    labelVi: "Thiên Nhiên",
+    labelEn: "Nature",
+    badgeClass: "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300",
+  },
+  {
+    id: "special",
+    labelVi: "Đặc Biệt",
+    labelEn: "Special",
+    badgeClass: "bg-amber-500/15 text-amber-800 dark:text-amber-300",
+  },
 ];
 
-const BREAK_QUICK_CHIPS = [
-  { breakIndex: 9, label: "Epic 4★ F2" },
-  { breakIndex: 13, label: "Leg 2★ F3" },
-  { breakIndex: 16, label: "Leg 5★" },
-  { breakIndex: 17, label: "Mythic 0★" },
-  { breakIndex: 22, label: "Mythic 5★" },
-  { breakIndex: 23, label: "Titan 5★ F4" },
-];
+function toFrameFaction(
+  faction: PetFaction
+): "league" | "horde" | "nature" | "neutral" {
+  return faction === "special" ? "neutral" : faction;
+}
+
+function formatRarityLabel(
+  rarity: PetDefinition["rarity"],
+  isVi: boolean
+): string {
+  switch (rarity) {
+    case "rare":
+      return isVi ? "Hiếm (Lam)" : "Rare";
+    case "epic":
+      return isVi ? "Sử Thi (Tím)" : "Epic";
+    case "legendary":
+      return isVi ? "Huyền Thoại (Cam)" : "Legendary";
+    case "mythic":
+      return isVi ? "Thần Thoại (Đỏ)" : "Mythic";
+  }
+}
+
+function getProfileSummaryLabel(
+  profile: PetBreakProfileId,
+  isVi: boolean
+): string {
+  switch (profile) {
+    case "rare_standard":
+      return isVi ? "Hệ Hiếm (17 bậc)" : "Rare Track (17 steps)";
+    case "epic_standard":
+      return isVi ? "Hệ Sử Thi chuẩn (18 bậc)" : "Standard Epic Track (18 steps)";
+    case "epic_fodder_only":
+      return isVi ? "Chỉ dùng Phôi bất kỳ" : "Fodder-Only Track";
+  }
+}
+
+interface PersistedState {
+  petId: number;
+  fromBreak: number;
+  toBreak: number;
+  ownedSameInput: string;
+  ownedAnyInput: string;
+  ownedEssenceInput: string;
+}
 
 export function PetBreakthroughCalculator({
   tool,
   locale,
-}: PetBreakthroughCalculatorProps) {
-  const [selectedPetId, setSelectedPetId] = useState<number>(840007); // Mèo Ánh Lửa (Flickerkit) mặc định
-  const [activeFaction, setActiveFaction] = useState<"all" | PetFaction>("all");
-  const [fromBreak, setFromBreak] = useState<number>(5); // Base Mythic
-  const [toBreak, setToBreak] = useState<number>(16); // Huyền Thoại 5★
-  const [ownedSameInput, setOwnedSameInput] = useState<string>("0");
-  const [ownedAnyInput, setOwnedAnyInput] = useState<string>("0");
-  const [ownedEssenceInput, setOwnedEssenceInput] = useState<string>("0");
-  const [showBreakdown, setShowBreakdown] = useState<boolean>(false);
-
-  const selectedPet: PetDefinition = useMemo(() => {
-    return getPetById(selectedPetId) ?? PET_CATALOG[0]!;
-  }, [selectedPetId]);
-
-  const filteredPets = useMemo(() => {
-    if (activeFaction === "all") return PET_CATALOG;
-    return PET_CATALOG.filter((p) => p.faction === activeFaction);
-  }, [activeFaction]);
-
-  const minAllowedBreak = useMemo(() => {
-    return selectedPet.originBreak;
-  }, [selectedPet]);
-
-  const maxAllowedBreak = useMemo(() => {
-    return selectedPet.maxBreak;
-  }, [selectedPet]);
-
-  const handleSelectPet = (pet: PetDefinition) => {
-    setSelectedPetId(pet.id);
-    setFromBreak(pet.originBreak);
-    setToBreak(Math.min(pet.maxBreak, Math.max(pet.originBreak + 4, 16)));
-  };
-
-  const ownedSameNumber = useMemo(() => {
-    return parseCompactNumberInput(cleanInput(ownedSameInput));
-  }, [ownedSameInput]);
-
-  const ownedAnyNumber = useMemo(() => {
-    return parseCompactNumberInput(cleanInput(ownedAnyInput));
-  }, [ownedAnyInput]);
-
-  const ownedEssenceNumber = useMemo(() => {
-    return parseCompactNumberInput(cleanInput(ownedEssenceInput));
-  }, [ownedEssenceInput]);
-
-  function cleanInput(val: string): string {
-    return val.replace(/,/g, "").trim();
-  }
-
-  const result = useMemo(() => {
-    return calculatePetBreakthroughUpgrade({
-      fromBreak,
-      toBreak,
-      ownedSame: ownedSameNumber,
-      ownedAny: ownedAnyNumber,
-      ownedEssence: ownedEssenceNumber,
-    });
-  }, [fromBreak, toBreak, ownedSameNumber, ownedAnyNumber, ownedEssenceNumber]);
-
-  const currentMilestone: PetBreakMilestone = useMemo(() => {
-    return PET_BREAK_MILESTONES[fromBreak] ?? PET_BREAK_MILESTONES[0]!;
-  }, [fromBreak]);
-
-  const targetMilestone: PetBreakMilestone = useMemo(() => {
-    return PET_BREAK_MILESTONES[toBreak] ?? PET_BREAK_MILESTONES[0]!;
-  }, [toBreak]);
-
-  // Form image based on target breakthrough (Form 1..4)
-  const currentTargetForm = useMemo(() => {
-    const formIdx = Math.max(0, Math.min(selectedPet.forms.length - 1, result.targetForm - 1));
-    return selectedPet.forms[formIdx] ?? selectedPet.forms[0]!;
-  }, [selectedPet, result.targetForm]);
-
-  const handleReset = () => {
-    setSelectedPetId(840007);
-    setActiveFaction("all");
-    setFromBreak(5);
-    setToBreak(16);
-    setOwnedSameInput("0");
-    setOwnedAnyInput("0");
-    setOwnedEssenceInput("0");
-    setShowBreakdown(false);
-  };
-
-  const handleSetQuickBreak = (target: number) => {
-    const safeTarget = Math.min(maxAllowedBreak, target);
-    if (safeTarget <= fromBreak) {
-      setFromBreak(Math.max(minAllowedBreak, safeTarget - 4));
-    }
-    setToBreak(safeTarget);
-  };
-
+}: PetBreakthroughCalculatorProps): React.JSX.Element {
   const isVi = locale === "vi";
 
+  const [petId, setPetId] = useState<number>(DEFAULT_PET_ID);
+  const [fromBreak, setFromBreak] = useState<number>(DEFAULT_FROM_BREAK);
+  const [toBreak, setToBreak] = useState<number>(DEFAULT_TO_BREAK);
+  const [ownedSameInput, setOwnedSameInput] = useState<string>("");
+  const [ownedAnyInput, setOwnedAnyInput] = useState<string>("");
+  const [ownedEssenceInput, setOwnedEssenceInput] = useState<string>("");
+
+  const [isPickerOpen, setIsPickerOpen] = useState<boolean>(false);
+  const [pickerStep, setPickerStep] = useState<1 | 2>(1);
+  const [pickerFaction, setPickerFaction] = useState<PetFaction>("horde");
+  const [isInfoOpen, setIsInfoOpen] = useState<boolean>(false);
+  const [hasHydratedStorage, setHasHydratedStorage] = useState<boolean>(false);
+
+  // Hydrate persisted inputs after mount to preserve SSR determinism
+  useEffect(() => {
+    try {
+      const raw = window.localStorage.getItem(STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw) as Partial<PersistedState>;
+        const pet = getPetById(Number(parsed.petId)) ?? getPetById(DEFAULT_PET_ID);
+        if (pet) {
+          setPetId(pet.id);
+          const clamped = clampPetBreakRange(
+            pet,
+            Number.isFinite(parsed.fromBreak) ? Number(parsed.fromBreak) : pet.originBreak,
+            Number.isFinite(parsed.toBreak) ? Number(parsed.toBreak) : pet.maxBreak
+          );
+          setFromBreak(clamped.fromBreak);
+          setToBreak(clamped.toBreak);
+          setPickerFaction(pet.faction);
+        }
+        if (typeof parsed.ownedSameInput === "string") setOwnedSameInput(parsed.ownedSameInput);
+        if (typeof parsed.ownedAnyInput === "string") setOwnedAnyInput(parsed.ownedAnyInput);
+        if (typeof parsed.ownedEssenceInput === "string") {
+          setOwnedEssenceInput(parsed.ownedEssenceInput);
+        }
+      }
+    } catch {
+      // Ignore storage access errors in private browsing / sandboxed tests
+    } finally {
+      setHasHydratedStorage(true);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!hasHydratedStorage) return;
+    try {
+      const payload: PersistedState = {
+        petId,
+        fromBreak,
+        toBreak,
+        ownedSameInput,
+        ownedAnyInput,
+        ownedEssenceInput,
+      };
+      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
+    } catch {
+      // Ignore storage quota errors
+    }
+  }, [
+    hasHydratedStorage,
+    petId,
+    fromBreak,
+    toBreak,
+    ownedSameInput,
+    ownedAnyInput,
+    ownedEssenceInput,
+  ]);
+
+  useEffect(() => {
+    if (!isPickerOpen) return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setIsPickerOpen(false);
+      }
+    };
+    document.addEventListener("keydown", handleKeyDown);
+    return () => document.removeEventListener("keydown", handleKeyDown);
+  }, [isPickerOpen]);
+
+  const selectedPet = useMemo(
+    () => getPetById(petId) ?? getPetById(DEFAULT_PET_ID) ?? PET_CATALOG[0],
+    [petId]
+  );
+
+  const ownedSame = useMemo(
+    () => Math.max(0, Math.floor(parseCompactNumberInput(ownedSameInput))),
+    [ownedSameInput]
+  );
+  const ownedAny = useMemo(
+    () => Math.max(0, Math.floor(parseCompactNumberInput(ownedAnyInput))),
+    [ownedAnyInput]
+  );
+  const ownedEssence = useMemo(
+    () => Math.max(0, Math.floor(parseCompactNumberInput(ownedEssenceInput))),
+    [ownedEssenceInput]
+  );
+
+  const result = useMemo(
+    () =>
+      calculatePetBreakthroughUpgrade({
+        petId: selectedPet.id,
+        fromBreak,
+        toBreak,
+        ownedSame,
+        ownedAny,
+        ownedEssence,
+      }),
+    [selectedPet.id, fromBreak, toBreak, ownedSame, ownedAny, ownedEssence]
+  );
+
+  const milestones = useMemo(
+    () => getPetBreakMilestones(selectedPet),
+    [selectedPet]
+  );
+
+  const fromMilestoneMeta = useMemo(
+    () => milestones.find((m) => m.breakIndex === result.fromBreak) ?? milestones[0],
+    [milestones, result.fromBreak]
+  );
+  const toMilestoneMeta = useMemo(
+    () =>
+      milestones.find((m) => m.breakIndex === result.toBreak) ??
+      milestones[milestones.length - 1],
+    [milestones, result.toBreak]
+  );
+
+  const toMilestoneLabel = useMemo(
+    () => getPetMilestoneLabel(result.toBreak, selectedPet.breakProfile, locale),
+    [result.toBreak, selectedPet.breakProfile, locale]
+  );
+
+  const skillMilestones = useMemo(
+    () =>
+      getPetSkillMilestonesSummary(
+        selectedPet.breakProfile,
+        selectedPet.skills,
+        locale
+      ),
+    [selectedPet.breakProfile, selectedPet.skills, locale]
+  );
+
+  const unlockedMilestonesInRange = useMemo(
+    () =>
+      skillMilestones.filter(
+        (m) => m.breakIndex > result.fromBreak && m.breakIndex <= result.toBreak
+      ).length,
+    [skillMilestones, result.fromBreak, result.toBreak]
+  );
+
+  const factionGroups = useMemo(
+    () =>
+      FACTION_METADATA.map((factionMeta) => ({
+        ...factionMeta,
+        pets: PET_CATALOG.filter((p) => p.faction === factionMeta.id),
+      })),
+    []
+  );
+
+  const activeFactionPets = useMemo(
+    () => PET_CATALOG.filter((p) => p.faction === pickerFaction),
+    [pickerFaction]
+  );
+
+  const activeTargetForm = useMemo(
+    () =>
+      selectedPet.forms.find((f) => f.formNumber === result.targetForm) ??
+      selectedPet.forms[0],
+    [selectedPet.forms, result.targetForm]
+  );
+
+  const petDisplayName = isVi ? selectedPet.nameVi : selectedPet.nameEn;
+  const formDisplayName = activeTargetForm
+    ? isVi
+      ? activeTargetForm.nameVi
+      : activeTargetForm.nameEn
+    : petDisplayName;
+  const factionDisplayName = isVi ? selectedPet.factionVi : selectedPet.factionEn;
+  const targetAvatarPath = activeTargetForm?.headPath || selectedPet.avatarPath;
+  const frameFaction = toFrameFaction(selectedPet.faction);
+
+  const handleOpenPicker = useCallback(() => {
+    setPickerFaction(selectedPet.faction);
+    setPickerStep(1);
+    setIsPickerOpen(true);
+  }, [selectedPet.faction]);
+
+  const handleSelectPet = useCallback(
+    (nextPet: PetDefinition) => {
+      const clamped = clampPetBreakRange(nextPet, nextPet.originBreak, toBreak);
+      setPetId(nextPet.id);
+      setFromBreak(clamped.fromBreak);
+      setToBreak(clamped.toBreak);
+      setIsPickerOpen(false);
+    },
+    [toBreak]
+  );
+
+  const handleReset = useCallback(() => {
+    setPetId(DEFAULT_PET_ID);
+    setFromBreak(DEFAULT_FROM_BREAK);
+    setToBreak(DEFAULT_TO_BREAK);
+    setOwnedSameInput("");
+    setOwnedAnyInput("");
+    setOwnedEssenceInput("");
+    setIsPickerOpen(false);
+    try {
+      window.localStorage.removeItem(STORAGE_KEY);
+    } catch {
+      // Ignore storage errors
+    }
+  }, []);
+
+  const resourceRows = useMemo(() => {
+    const sameMat = CALCULATOR_MATERIALS.samePetCopy;
+    const anyMat = CALCULATOR_MATERIALS.anyPetFodder;
+    const essenceMat = CALCULATOR_MATERIALS.petEssence;
+
+    return [
+      {
+        key: "same" as const,
+        mat: sameMat,
+        label: isVi ? sameMat.nameVi : sameMat.nameEn,
+        subLabel:
+          selectedPet.breakProfile === "epic_fodder_only"
+            ? isVi
+              ? "Không cần bản sao cùng loài"
+              : "Not required for this pet"
+            : isVi
+              ? `Bản sao ${selectedPet.nameVi}`
+              : `${selectedPet.nameEn} copies`,
+        required: result.requiredSameCopies,
+        owned: ownedSame,
+        ownedInput: ownedSameInput,
+        missing: result.missingSameCopies,
+        onInputChange: setOwnedSameInput,
+      },
+      {
+        key: "any" as const,
+        mat: anyMat,
+        label: isVi ? anyMat.nameVi : anyMat.nameEn,
+        subLabel:
+          selectedPet.breakProfile === "rare_standard"
+            ? isVi
+              ? "Thú cưng hệ Hiếm (Lam) trở lên"
+              : "Any Rare+ pet copy"
+            : isVi
+              ? "Thú cưng Sử Thi (Tím) / Phôi"
+              : "Any Epic pet / fodder copy",
+        required: result.requiredAnyFodder,
+        owned: ownedAny,
+        ownedInput: ownedAnyInput,
+        missing: result.missingAnyFodder,
+        onInputChange: setOwnedAnyInput,
+      },
+      {
+        key: "essence" as const,
+        mat: essenceMat,
+        label: isVi ? essenceMat.nameVi : essenceMat.nameEn,
+        subLabel: isVi
+          ? "Dùng chung cho tiến cấp & đột phá"
+          : "Shared for leveling & breakthrough",
+        required: result.requiredEssence,
+        owned: ownedEssence,
+        ownedInput: ownedEssenceInput,
+        missing: result.missingEssence,
+        onInputChange: setOwnedEssenceInput,
+      },
+    ];
+  }, [
+    isVi,
+    selectedPet.breakProfile,
+    selectedPet.nameVi,
+    selectedPet.nameEn,
+    result.requiredSameCopies,
+    result.requiredAnyFodder,
+    result.requiredEssence,
+    result.missingSameCopies,
+    result.missingAnyFodder,
+    result.missingEssence,
+    ownedSame,
+    ownedAny,
+    ownedEssence,
+    ownedSameInput,
+    ownedAnyInput,
+    ownedEssenceInput,
+  ]);
+
+  const infoContent = (
+    <div className="space-y-4 text-xs leading-relaxed">
+      {/* 1. Rules & Meta Source */}
+      <div className={cn(CALC_MD3.tonalTile, "p-3 space-y-2")}>
+        <p className="font-heading text-xs font-bold text-foreground">
+          {isVi ? "Cơ chế & Hoàn trả 100%" : "Mechanics & 100% Rebirth Refund"}
+        </p>
+        <ul className="space-y-1.5 text-xs text-muted-foreground list-disc pl-4">
+          <li>
+            {isVi
+              ? "Hồi Sinh (Rebirth) trả lại 100% Tinh Chất, Bản sao cùng loài và Phôi đã dùng — tự do chuyển tài nguyên sang thú cưng khác."
+              : "Rebirth refunds 100% of Pet Essence, Same Copies, and Fodder consumed."}
+          </li>
+          <li>
+            {isVi
+              ? "Toàn bộ mốc cấp sao, hình thái F1–F4 và kỹ năng được đồng bộ chuẩn từ dữ liệu game Meta & Locale."
+              : "All star tiers, F1–F4 evolution forms, and skill gates match game Meta data."}
+          </li>
+          <li>
+            {isVi
+              ? "Tia Lửa & Dart không dùng bản sao cùng loài (0 bản sao, tổng 268 phôi bất kỳ)."
+              : "Spark & Dart require 0 same-species copies (268 any fodder total)."}
+          </li>
+        </ul>
+      </div>
+
+      {/* 2. Skill & Form Milestones */}
+      <div className="space-y-2" data-testid="pet-info-skill-milestones">
+        <div className="flex items-center justify-between gap-2">
+          <h4 className="font-heading text-xs font-bold text-foreground flex items-center gap-1.5">
+            <Sparkles className="h-3.5 w-3.5 text-amber-500" />
+            <span>
+              {isVi
+                ? "Mốc Mở Khóa Kỹ Năng & Hình Thái"
+                : "Skill & Form Unlock Milestones"}
+            </span>
+          </h4>
+          <span className="text-xs text-muted-foreground">
+            {getProfileSummaryLabel(selectedPet.breakProfile, isVi)}
+          </span>
+        </div>
+
+        <div className="space-y-1.5">
+          {skillMilestones.map((item) => {
+            const isWithinSelectedRange =
+              item.breakIndex > result.fromBreak &&
+              item.breakIndex <= result.toBreak;
+            return (
+              <div
+                key={item.breakIndex}
+                className={cn(
+                  "rounded-xl px-3 py-2 transition-colors",
+                  isWithinSelectedRange
+                    ? "bg-amber-500/12 ring-1 ring-amber-500/35"
+                    : "bg-muted/40 dark:bg-muted/25"
+                )}
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-xs font-bold text-foreground">
+                    {item.milestoneLabel}
+                  </span>
+                  <span className="rounded-md bg-background/80 px-2 py-0.5 font-mono text-xs font-semibold text-foreground">
+                    {`F${item.formNumber}`}
+                  </span>
+                </div>
+                <p className="mt-0.5 text-xs text-muted-foreground">
+                  {item.eventSummary}
+                </p>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* 3. Step-by-Step Breakdown Table */}
+      <div className="space-y-2" data-testid="pet-info-breakdown-table">
+        <h4 className="font-heading text-xs font-bold text-foreground flex items-center gap-1.5">
+          <Layers className="h-3.5 w-3.5 text-amber-500" />
+          <span>
+            {isVi
+              ? `Chi tiết từng bậc (${result.breakdown.length} bước)`
+              : `Step Breakdown (${result.breakdown.length} steps)`}
+          </span>
+        </h4>
+
+        {result.breakdown.length === 0 ? (
+          <p className="text-xs text-muted-foreground">
+            {isVi
+              ? "Chọn mốc đích cao hơn mốc bắt đầu để xem chi tiết."
+              : "Choose a higher target milestone to inspect step costs."}
+          </p>
+        ) : (
+          <div className="max-h-60 overflow-y-auto rounded-xl bg-muted/30">
+            <table className="w-full text-left text-xs">
+              <thead className="sticky top-0 bg-muted text-muted-foreground">
+                <tr>
+                  <th className="px-2.5 py-2 font-semibold">
+                    {isVi ? "Mốc" : "Milestone"}
+                  </th>
+                  <th className="px-2 py-2 font-semibold text-right">
+                    {isVi ? "Cùng" : "Same"}
+                  </th>
+                  <th className="px-2 py-2 font-semibold text-right">
+                    {isVi ? "Phôi" : "Any"}
+                  </th>
+                  <th className="px-2 py-2 font-semibold text-right">
+                    {isVi ? "Tinh Chất" : "Essence"}
+                  </th>
+                  <th className="px-2 py-2 font-semibold text-right">
+                    {isVi ? "Kế thừa" : "Stat"}
+                  </th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-border/40">
+                {result.breakdown.map((row) => (
+                  <tr key={row.breakIndex} className="hover:bg-background/60">
+                    <td className="px-2.5 py-1.5 font-medium text-foreground whitespace-nowrap">
+                      {isVi ? row.milestoneLabelVi : row.milestoneLabelEn}
+                    </td>
+                    <td className="px-2 py-1.5 text-right font-mono tabular-nums text-foreground">
+                      {row.stepSame > 0 ? `+${row.stepSame}` : "-"}
+                    </td>
+                    <td className="px-2 py-1.5 text-right font-mono tabular-nums text-foreground">
+                      {row.stepAny > 0 ? `+${row.stepAny}` : "-"}
+                    </td>
+                    <td className="px-2 py-1.5 text-right font-mono tabular-nums text-foreground">
+                      {row.stepEssence > 0
+                        ? formatCompactNumber(row.stepEssence)
+                        : "-"}
+                    </td>
+                    <td className="px-2 py-1.5 text-right font-mono tabular-nums text-emerald-700 dark:text-emerald-300">
+                      {`${row.inheritancePct.toFixed(0)}%`}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+
   return (
-    <div className="space-y-6">
-      {/* 1. Tool Header phẳng trực tiếp trên Canvas */}
+    <div className="relative space-y-6">
       <CalculatorToolHeader
         code={tool.code}
         title={tool.title[locale]}
@@ -180,546 +586,439 @@ export function PetBreakthroughCalculator({
               onClick={handleReset}
               className={cn(
                 CALC_MD3.chipButton,
-                "bg-muted/60 text-muted-foreground hover:bg-muted hover:text-foreground text-xs"
+                "bg-muted/60 text-muted-foreground hover:bg-muted hover:text-foreground"
               )}
             >
-              <RotateCcw className="h-3.5 w-3.5 mr-1" />
-              {isVi ? "Đặt lại" : "Reset"}
+              <RotateCcw className="h-4 w-4" />
+              <span>{isVi ? "Đặt lại" : "Reset"}</span>
             </button>
             <CalculatorInfoPopover
               locale={locale}
+              open={isInfoOpen}
+              onOpenChange={setIsInfoOpen}
               triggerTestId="pet-breakthrough-info-trigger"
-              dialogTestId="pet-breakthrough-info-dialog"
               title={
                 isVi
-                  ? "Hướng Dẫn Đột Phá Sao Thú Cưng & Kế Thừa Chỉ Số"
-                  : "Pet Star Breakthrough Guide & Stat Inheritance"
+                  ? "Cẩm Nang Đột Phá & Mốc Kỹ Năng"
+                  : "Breakthrough Guide & Skill Milestones"
               }
-              subtitle={
+              subtitle={petDisplayName}
+              triggerLabel={
                 isVi
-                  ? "Cơ chế tiêu hao Bản sao, Phôi bất kỳ, Tinh chất qua 23 bậc sao & 4 hình thái ngoại hình"
-                  : "Same copies, any fodder, essence costs across 23 milestones & 4 form evolutions"
+                  ? "Mở thông tin hướng dẫn và mốc kỹ năng"
+                  : "Open breakthrough guide and skill milestones"
               }
             >
-              <div className="space-y-4">
-                <div className="rounded-xl bg-amber-500/10 p-3.5 ring-1 ring-amber-500/30 space-y-1.5">
-                  <h4 className="font-sans text-sm font-bold text-foreground">
-                    {isVi ? "1. Bảng Dữ Liệu Gốc (SSoT)" : "1. Game Data SSoT"}
-                  </h4>
-                  <p className="font-sans text-xs text-muted-foreground">
-                    {tool.dataSourceTab[locale]}
-                  </p>
-                </div>
-                {tool.exampleCase?.[locale] && (
-                  <div className="rounded-xl bg-muted/40 p-3.5 space-y-1.5">
-                    <h4 className="font-sans text-sm font-bold text-foreground">
-                      {isVi ? "2. Tình Huống Thực Tế" : "2. Example Scenario"}
-                    </h4>
-                    <p className="font-sans text-xs text-muted-foreground">
-                      <b>{isVi ? "Câu hỏi: " : "Question: "}</b>
-                      {tool.exampleCase[locale].question}
-                    </p>
-                    <p className="font-sans text-xs text-amber-400">
-                      <b>{isVi ? "Kết quả: " : "Result: "}</b>
-                      {tool.exampleCase[locale].outputPreview}
-                    </p>
-                  </div>
-                )}
-              </div>
+              {infoContent}
             </CalculatorInfoPopover>
           </div>
         }
       />
 
-      {/* 2. Khung Thẻ Chính — Single Layer Surface Card */}
-      <div className={CALC_MD3.surfaceCard}>
-        <div className="space-y-5">
-          {/* PHÂN KHU 1: CHỌN THÚ CƯNG & XEM TRƯỚC HÌNH THÁI NGOẠI HÌNH */}
-          <div className={CALC_MD3.tonalGroup}>
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-3">
-              <div className="flex items-center gap-2">
-                <span className="flex h-6 w-6 items-center justify-center rounded-full bg-amber-500/20 text-amber-500 text-xs font-mono font-bold">
-                  1
-                </span>
-                <h2 className="text-sm sm:text-base font-heading font-bold text-foreground">
-                  {isVi ? "Chọn Thú Cưng & Xem Trước Hình Thái" : "Select Pet & Preview Evolution"}
-                </h2>
-                <span className="text-xs text-muted-foreground font-sans">
-                  ({filteredPets.length} {isVi ? "Thú Cưng" : "Pets"})
-                </span>
-              </div>
+      {/* Single-Layer MD3 Surface Card (Border depth <= 1) */}
+      <section className={cn(CALC_MD3.surfaceCard, "space-y-5")}>
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
+          {/* Zone 2: Central Pet Identity & Evolution Preview */}
+          <div
+            className={cn(
+              CALC_MD3.tonalGroup,
+              "lg:col-span-4 p-4 flex flex-col justify-between gap-4"
+            )}
+          >
+            <div className="space-y-3">
+              <button
+                type="button"
+                data-testid="pet-picker-trigger"
+                onClick={handleOpenPicker}
+                aria-expanded={isPickerOpen}
+                className="min-h-[44px] w-full flex items-center gap-3.5 rounded-2xl bg-background/80 p-3 text-left transition-colors hover:bg-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500/40 cursor-pointer"
+              >
+                <GameAssetFrame
+                  src={targetAvatarPath}
+                  alt={petDisplayName}
+                  size="xl"
+                  shape="item"
+                  rarity={selectedPet.rarity}
+                  faction={frameFaction}
+                  showFactionBadge
+                />
+                <div className="min-w-0 flex-1 space-y-1">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="truncate font-heading text-base font-extrabold text-foreground">
+                      {petDisplayName}
+                    </span>
+                    <ChevronDown className="h-4 w-4 shrink-0 text-muted-foreground" />
+                  </div>
+                  <p className="text-xs text-muted-foreground truncate">
+                    {`${factionDisplayName} • ${formatRarityLabel(selectedPet.rarity, isVi)}`}
+                  </p>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="inline-flex items-center rounded-md bg-amber-500/15 px-2 py-0.5 text-xs font-semibold text-amber-800 dark:text-amber-300">
+                      {`F${result.targetForm} • ${formDisplayName}`}
+                    </span>
+                  </div>
+                </div>
+              </button>
 
-              {/* Faction Filter Chips */}
-              <div className="flex flex-wrap items-center gap-1.5">
-                {FACTION_FILTERS.map((f) => (
-                  <button
-                    key={f.id}
-                    type="button"
-                    onClick={() => setActiveFaction(f.id)}
-                    className={cn(
-                      "min-h-[44px] px-3 py-1.5 rounded-lg text-xs font-sans font-semibold transition-all flex items-center justify-center",
-                      activeFaction === f.id
-                        ? "bg-amber-500 text-slate-950 font-bold shadow-sm"
-                        : "bg-muted/60 text-muted-foreground hover:bg-muted hover:text-foreground"
-                    )}
-                  >
-                    {isVi ? f.labelVi : f.labelEn}
-                  </button>
-                ))}
+              {selectedPet.breakProfile === "epic_fodder_only" && (
+                <div
+                  data-testid="pet-fodder-only-badge"
+                  className="rounded-xl bg-amber-500/12 px-3 py-2 text-xs font-semibold text-amber-800 dark:text-amber-300 flex items-center gap-2"
+                >
+                  <Sparkles className="h-4 w-4 shrink-0 text-amber-500" />
+                  <span>
+                    {isVi
+                      ? "Thú cưng đặc biệt: Chỉ dùng Phôi bất kỳ (0 bản sao)"
+                      : "Special pet: Fodder-only (0 same copies required)"}
+                  </span>
+                </div>
+              )}
+
+              {/* Stat & Level Cap Delta */}
+              <div className="grid grid-cols-2 gap-2.5">
+                <div className={cn(CALC_MD3.tonalTile, "p-3 space-y-1")}>
+                  <span className="block text-xs text-muted-foreground">
+                    {isVi ? "Kế thừa chỉ số" : "Stat Transfer"}
+                  </span>
+                  <div className="flex flex-wrap items-baseline gap-1.5">
+                    <span className="font-mono text-sm font-extrabold tabular-nums text-foreground">
+                      {`${result.currentInheritancePct.toFixed(0)}% → ${result.targetInheritancePct.toFixed(0)}%`}
+                    </span>
+                  </div>
+                  <span className="inline-block font-mono text-xs font-bold tabular-nums text-emerald-700 dark:text-emerald-300">
+                    {`+${result.statGainPct.toFixed(0)}%`}
+                  </span>
+                </div>
+
+                <div className={cn(CALC_MD3.tonalTile, "p-3 space-y-1")}>
+                  <span className="block text-xs text-muted-foreground">
+                    {isVi ? "Trần cấp độ" : "Level Cap"}
+                  </span>
+                  <div className="font-mono text-sm font-extrabold tabular-nums text-foreground">
+                    {`Lv.${fromMilestoneMeta.maxPetLevel} → Lv.${toMilestoneMeta.maxPetLevel}`}
+                  </div>
+                  <span className="block text-xs font-medium text-amber-700 dark:text-amber-300">
+                    {toMilestoneLabel.full}
+                  </span>
+                </div>
               </div>
             </div>
 
-            {/* Horizontal Pet Selector Strip */}
-            <div className="relative overflow-x-auto pb-2 scrollbar-thin">
-              <div className="flex items-center gap-2.5 min-w-max py-1">
-                {filteredPets.map((pet) => {
+            {/* Inline trigger for (i) Skill & Form Milestones */}
+            <button
+              type="button"
+              data-testid="pet-open-skill-guide-btn"
+              onClick={() => setIsInfoOpen(true)}
+              className="min-h-[44px] w-full flex items-center justify-between gap-2 rounded-xl bg-amber-500/12 px-3.5 py-2.5 text-xs font-semibold text-amber-800 dark:text-amber-300 hover:bg-amber-500/20 transition-colors cursor-pointer"
+            >
+              <span className="flex items-center gap-2">
+                <BookOpen className="h-4 w-4 shrink-0" />
+                <span>
+                  {isVi
+                    ? "Mốc Kỹ Năng & Hình Thái"
+                    : "Skill & Form Milestones"}
+                </span>
+              </span>
+              <span className="rounded-md bg-background/80 px-2 py-0.5 font-mono text-xs font-bold text-foreground tabular-nums">
+                {`${unlockedMilestonesInRange}/${skillMilestones.length}`}
+              </span>
+            </button>
+          </div>
+
+          {/* Zone 3: Dual-Point Clean Star Track */}
+          <div className="lg:col-span-8 flex flex-col">
+            <PetBreakthroughStarTrack
+              minBreak={selectedPet.originBreak}
+              maxBreak={selectedPet.maxBreak}
+              fromBreak={result.fromBreak}
+              toBreak={result.toBreak}
+              profile={selectedPet.breakProfile}
+              locale={locale}
+              onChangeRange={(nextFrom, nextTo) => {
+                setFromBreak(nextFrom);
+                setToBreak(nextTo);
+              }}
+              onOpenSkillGuide={() => setIsInfoOpen(true)}
+            />
+          </div>
+        </div>
+
+        {/* Zone 4: Unified 3 Resource Rows (Required | Bag Owned K/M | Status) */}
+        <div className={cn(CALC_MD3.tonalGroup, "p-4 space-y-3")}>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="font-heading text-sm sm:text-base font-bold text-foreground">
+              {isVi
+                ? "Tài Nguyên Đột Phá & Kho Túi"
+                : "Breakthrough Materials & Inventory"}
+            </h2>
+            <span className="text-xs text-muted-foreground">
+              {isVi
+                ? "Hỗ trợ nhập nhanh K / M (ví dụ: 10k, 1.5m)"
+                : "Supports quick K / M shorthand (e.g. 10k, 1.5m)"}
+            </span>
+          </div>
+
+          <div className="divide-y divide-border/40 rounded-2xl bg-background/75">
+            {resourceRows.map((row) => {
+              const surplus = Math.max(0, row.owned - row.required);
+              const isReady = row.missing === 0;
+              return (
+                <div
+                  key={row.key}
+                  className="grid grid-cols-1 sm:grid-cols-12 items-center gap-3 p-3.5"
+                >
+                  {/* Material Asset + Name */}
+                  <div className="sm:col-span-4 flex items-center gap-3 min-w-0">
+                    <GameAssetFrame
+                      src={row.mat.iconPath}
+                      alt={row.label}
+                      size="md"
+                      shape="item"
+                      rarity={row.mat.rarity}
+                    />
+                    <div className="min-w-0">
+                      <p className="text-sm font-semibold text-foreground truncate">
+                        {row.label}
+                      </p>
+                      <p className="text-xs text-muted-foreground truncate">
+                        {row.subLabel}
+                      </p>
+                    </div>
+                  </div>
+
+                  {/* Required Total */}
+                  <div
+                    data-testid={`pet-required-${row.key}`}
+                    className="sm:col-span-3 flex sm:flex-col items-baseline sm:items-end justify-between gap-1"
+                  >
+                    <span className="text-xs text-muted-foreground sm:hidden">
+                      {isVi ? "Tổng cần" : "Required"}
+                    </span>
+                    <div className="text-right">
+                      <span className="block font-mono text-lg font-extrabold tabular-nums text-foreground leading-none">
+                        {formatCompactNumber(row.required)}
+                      </span>
+                      <span className="mt-0.5 block font-mono text-xs tabular-nums text-muted-foreground">
+                        {formatExactNumber(row.required)}
+                      </span>
+                    </div>
+                  </div>
+
+                  {/* Bag Input (K/M) */}
+                  <div className="sm:col-span-3">
+                    <label
+                      htmlFor={`pet-owned-${row.key}`}
+                      className="sr-only"
+                    >
+                      {isVi ? `${row.label} đang có` : `Owned ${row.label}`}
+                    </label>
+                    <Input
+                      id={`pet-owned-${row.key}`}
+                      data-testid={`pet-owned-${row.key}-input`}
+                      type="text"
+                      inputMode="decimal"
+                      value={row.ownedInput}
+                      onChange={(e) => row.onInputChange(e.target.value)}
+                      placeholder={row.key === "essence" ? "10k" : "0"}
+                      aria-label={
+                        isVi ? `${row.label} đang có` : `Owned ${row.label}`
+                      }
+                      className={CALC_MD3.dataInput}
+                    />
+                  </div>
+
+                  {/* Missing / Ready Status */}
+                  <div
+                    data-testid={`pet-status-${row.key}`}
+                    className="sm:col-span-2 flex justify-end"
+                  >
+                    {isReady ? (
+                      <div className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-emerald-500/12 px-3 py-1.5 text-xs font-semibold text-emerald-700 dark:text-emerald-300">
+                        <CheckCircle2 className="h-4 w-4 shrink-0" />
+                        <span>
+                          {row.required === 0
+                            ? isVi
+                              ? "Đủ"
+                              : "Ready"
+                            : isVi
+                              ? "Đủ"
+                              : "Ready"}
+                        </span>
+                        {surplus > 0 && (
+                          <span className="font-mono font-bold tabular-nums">
+                            {`+${formatCompactNumber(surplus)}`}
+                          </span>
+                        )}
+                      </div>
+                    ) : (
+                      <div className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-rose-500/12 px-3 py-1.5 text-xs font-semibold text-rose-700 dark:text-rose-300">
+                        <AlertCircle className="h-4 w-4 shrink-0" />
+                        <span>{isVi ? "Thiếu" : "Need"}</span>
+                        <span className="font-mono font-bold tabular-nums">
+                          {formatCompactNumber(row.missing)}
+                        </span>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      </section>
+
+      {/* 2-Step Sequential Pet Picker Overlay */}
+      {isPickerOpen && (
+        <div
+          data-md3-overlay="true"
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs"
+          onClick={() => setIsPickerOpen(false)}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label={isVi ? "Chọn Thú Cưng" : "Select Pet"}
+            onClick={(e) => e.stopPropagation()}
+            className={cn(
+              CALC_MD3.overlayCard,
+              "w-full max-w-xl p-4 sm:p-5 space-y-4 max-h-[85vh] overflow-y-auto"
+            )}
+          >
+            <div className="flex items-center justify-between gap-2 pb-2 border-b border-border/50">
+              <div className="flex items-center gap-2 min-w-0">
+                {pickerStep === 2 && (
+                  <button
+                    type="button"
+                    onClick={() => setPickerStep(1)}
+                    aria-label={isVi ? "Quay lại chọn hệ" : "Back to factions"}
+                    className={cn(
+                      CALC_MD3.iconButton,
+                      "bg-muted/60 text-foreground hover:bg-muted"
+                    )}
+                  >
+                    <ArrowLeft className="h-4 w-4" />
+                  </button>
+                )}
+                <div className="min-w-0">
+                  <span className="block text-xs font-semibold text-amber-600 dark:text-amber-400">
+                    {pickerStep === 1
+                      ? isVi
+                        ? "Bước 1/2 • Chọn Hệ Thú Cưng"
+                        : "Step 1/2 • Choose Faction"
+                      : isVi
+                        ? "Bước 2/2 • Chọn Thú Cưng"
+                        : "Step 2/2 • Choose Pet"}
+                  </span>
+                  <h3 className="font-heading text-base font-bold text-foreground truncate">
+                    {pickerStep === 1
+                      ? isVi
+                        ? "Danh Mục Hệ Thú Cưng"
+                        : "Pet Faction Directory"
+                      : isVi
+                        ? FACTION_METADATA.find((f) => f.id === pickerFaction)?.labelVi
+                        : FACTION_METADATA.find((f) => f.id === pickerFaction)?.labelEn}
+                  </h3>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setIsPickerOpen(false)}
+                aria-label={isVi ? "Đóng bộ chọn" : "Close picker"}
+                className={cn(
+                  CALC_MD3.iconButton,
+                  "bg-muted/60 text-muted-foreground hover:bg-muted hover:text-foreground"
+                )}
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            {pickerStep === 1 ? (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                {factionGroups.map((group) => (
+                  <button
+                    key={group.id}
+                    type="button"
+                    onClick={() => {
+                      setPickerFaction(group.id);
+                      setPickerStep(2);
+                    }}
+                    className={cn(
+                      CALC_MD3.tonalTile,
+                      "min-h-[60px] flex items-center justify-between gap-3 p-4 text-left hover:bg-muted transition-colors cursor-pointer"
+                    )}
+                  >
+                    <div>
+                      <span className="block font-heading text-sm font-bold text-foreground">
+                        {isVi ? group.labelVi : group.labelEn}
+                      </span>
+                      <span className="block text-xs text-muted-foreground">
+                        {isVi ? "Chạm để xem danh sách" : "Tap to browse pets"}
+                      </span>
+                    </div>
+                    <span
+                      className={cn(
+                        "rounded-lg px-2.5 py-1 font-mono text-xs font-bold tabular-nums",
+                        group.badgeClass
+                      )}
+                    >
+                      {group.pets.length}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                {activeFactionPets.map((pet) => {
                   const isSelected = pet.id === selectedPet.id;
+                  const pName = isVi ? pet.nameVi : pet.nameEn;
                   return (
                     <button
                       key={pet.id}
                       type="button"
                       onClick={() => handleSelectPet(pet)}
                       className={cn(
-                        "relative flex flex-col items-center gap-1.5 p-2 rounded-xl border transition-all text-center min-w-[76px] sm:min-w-[84px] min-h-[44px]",
-                        isSelected
-                          ? "border-amber-500 bg-amber-500/15 shadow-sm ring-2 ring-amber-500/40"
-                          : "border-border/60 bg-card/60 hover:border-border hover:bg-card"
+                        "min-h-[60px] flex items-center gap-3 rounded-xl p-2.5 text-left transition-colors cursor-pointer",
+                        isSelected ? CALC_MD3.tileSelected : CALC_MD3.tonalTile
                       )}
                     >
-                      {pet.isNew && (
-                        <span className="absolute -top-1.5 -right-1.5 rounded-md bg-amber-500 px-1.5 py-0.5 text-xs font-sans font-black text-slate-950 shadow-sm animate-pulse">
-                          NEW
+                      <GameAssetFrame
+                        src={pet.avatarPath}
+                        alt={pName}
+                        size="md"
+                        shape="item"
+                        rarity={pet.rarity}
+                        faction={toFrameFaction(pet.faction)}
+                        showFactionBadge
+                      />
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-1.5">
+                          <span className="truncate font-heading text-sm font-bold text-foreground">
+                            {pName}
+                          </span>
+                          {pet.isNew && (
+                            <span className="shrink-0 rounded-sm bg-emerald-500/20 px-1.5 py-0.5 text-xs font-bold text-emerald-700 dark:text-emerald-300">
+                              NEW
+                            </span>
+                          )}
+                        </div>
+                        <span className="block text-xs text-muted-foreground truncate">
+                          {pet.breakProfile === "epic_fodder_only"
+                            ? isVi
+                              ? "Chỉ dùng Phôi"
+                              : "Fodder-only"
+                            : formatRarityLabel(pet.rarity, isVi)}
                         </span>
-                      )}
-
-                      <div className="relative h-12 w-12 sm:h-14 sm:w-14 rounded-lg overflow-hidden bg-muted/50 border border-border/40 shrink-0">
-                        <Image
-                          src={pet.avatarPath}
-                          alt={pet.nameVi}
-                          fill
-                          sizes="56px"
-                          className="object-cover"
-                          loading="lazy"
-                        />
                       </div>
-
-                      <span
-                        className={cn(
-                          "text-xs font-sans leading-tight line-clamp-1 max-w-[72px] sm:max-w-[80px]",
-                          isSelected
-                            ? "font-bold text-amber-400"
-                            : "font-medium text-muted-foreground"
-                        )}
-                      >
-                        {pet.nameVi}
-                      </span>
                     </button>
                   );
                 })}
               </div>
-            </div>
-
-            {/* Form Evolution Preview Showcase */}
-            <div className="mt-3 rounded-2xl border border-amber-500/30 bg-gradient-to-r from-amber-500/10 via-card to-card p-4">
-              <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
-                <div className="flex items-center gap-3.5">
-                  <div className="relative h-16 w-16 sm:h-20 sm:w-20 rounded-2xl overflow-hidden border-2 border-amber-500/50 shadow-md shrink-0 bg-background/60">
-                    <Image
-                      src={currentTargetForm.headPath}
-                      alt={currentTargetForm.nameVi}
-                      fill
-                      sizes="80px"
-                      className="object-cover"
-                    />
-                    <span className="absolute bottom-1 right-1 rounded bg-black/80 px-1.5 py-0.2 text-xs font-mono font-bold text-amber-400">
-                      F{result.targetForm}
-                    </span>
-                  </div>
-
-                  <div className="space-y-1">
-                    <div className="flex items-center gap-2">
-                      <span className="text-base sm:text-lg font-heading font-black text-foreground">
-                        {selectedPet.nameVi}
-                      </span>
-                      <span className="text-xs font-sans font-semibold text-amber-400">
-                        ({currentTargetForm.nameVi})
-                      </span>
-                    </div>
-
-                    <div className="flex flex-wrap items-center gap-2 text-xs font-sans">
-                      <span className="rounded bg-amber-500/20 text-amber-300 font-bold px-2 py-0.5">
-                        {targetMilestone.tierNameVi}
-                      </span>
-                      <span className="text-muted-foreground">
-                        {isVi ? "Kế Thừa Chỉ Số:" : "Stat Transfer:"}
-                      </span>
-                      <span className="font-mono font-bold text-emerald-400 text-sm">
-                        {result.currentInheritancePct.toFixed(2)}% ➔ {result.targetInheritancePct.toFixed(2)}%
-                      </span>
-                      {result.statGainPct > 0 && (
-                        <span className="font-mono font-bold text-amber-400">
-                          (+{result.statGainPct.toFixed(2)}%)
-                        </span>
-                      )}
-                    </div>
-
-                    <p className="text-xs text-muted-foreground font-sans">
-                      {isVi
-                        ? `Giới hạn cấp Thú Cưng: Lv.${currentMilestone.maxPetLevel} ➔ Lv.${targetMilestone.maxPetLevel} (+${targetMilestone.maxPetLevel - currentMilestone.maxPetLevel} Cấp)`
-                        : `Level Cap Bonus: Lv.${currentMilestone.maxPetLevel} ➔ Lv.${targetMilestone.maxPetLevel}`}
-                    </p>
-                  </div>
-                </div>
-
-                {/* 4 Skill Indicators */}
-                <div className="w-full md:w-auto bg-muted/40 rounded-xl p-2.5 border border-border/40">
-                  <span className="text-xs font-sans font-bold text-muted-foreground block mb-1.5">
-                    {isVi ? "KỸ NĂNG THEO MỐC:" : "SKILL MILESTONES:"}
-                  </span>
-                  <div className="grid grid-cols-2 gap-2 text-xs font-sans">
-                    {selectedPet.skills.map((skill, idx) => (
-                      <div key={skill.id} className="flex items-center gap-1.5">
-                        <span className="h-2 w-2 rounded-full bg-amber-500" />
-                        <span className="text-foreground font-medium truncate max-w-[140px]">
-                          {skill.nameVi}
-                        </span>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          {/* PHÂN KHU 2: THANH TRƯỢT KÉP ĐỘT PHÁ SAO TRỰC QUAN */}
-          <div className="space-y-3">
-            <PetBreakthroughStarTrack
-              minBreak={minAllowedBreak}
-              maxBreak={maxAllowedBreak}
-              fromBreak={fromBreak}
-              toBreak={toBreak}
-              locale={locale}
-              onChangeRange={(nextFrom, nextTo) => {
-                setFromBreak(nextFrom);
-                setToBreak(nextTo);
-              }}
-            />
-
-            {/* Quick Breakthrough Milestone Chips */}
-            <div className="flex flex-wrap items-center gap-2 px-1">
-              <span className="text-xs text-muted-foreground font-sans mr-1">
-                {isVi ? "Mốc nhanh:" : "Quick Jumps:"}
-              </span>
-              {BREAK_QUICK_CHIPS.map((chip) => {
-                if (chip.breakIndex > maxAllowedBreak) return null;
-                const isActive = toBreak === chip.breakIndex;
-                return (
-                  <button
-                    key={chip.breakIndex}
-                    type="button"
-                    onClick={() => handleSetQuickBreak(chip.breakIndex)}
-                    className={cn(
-                      "min-h-[44px] px-3 py-1.5 rounded-lg text-xs font-sans font-semibold transition-all flex items-center justify-center cursor-pointer",
-                      isActive
-                        ? "bg-amber-500 text-slate-950 font-bold shadow-sm"
-                        : "bg-muted/60 text-muted-foreground hover:bg-muted hover:text-foreground"
-                    )}
-                  >
-                    {chip.label}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* PHÂN KHU 3: NGUYÊN LIỆU HIỆN CÓ TRONG TÚI (INVENTORY SUBTRACTION) */}
-          <div className={CALC_MD3.tonalGroup}>
-            <div className="flex items-center gap-2 mb-3">
-              <span className="flex h-6 w-6 items-center justify-center rounded-full bg-amber-500/20 text-amber-500 text-xs font-mono font-bold">
-                3
-              </span>
-              <h2 className="text-sm sm:text-base font-heading font-bold text-foreground">
-                {isVi ? "Nguyên Liệu Trong Túi Đồ (Khấu Trừ Kho)" : "Inventory Bag Items"}
-              </h2>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-              {/* Bản sao cùng loại */}
-              <div className="rounded-xl border border-border/60 bg-background/50 p-3 space-y-1.5">
-                <div className="flex items-center justify-between">
-                  <label
-                    htmlFor="same-copy-input"
-                    className="text-xs font-sans font-semibold text-muted-foreground"
-                  >
-                    🐾 {isVi ? "Bản Sao Cùng Loài" : "Same Copies"}
-                  </label>
-                  {ownedSameNumber > 0 && (
-                    <span className="text-xs font-mono text-emerald-400 font-medium">
-                      {formatCompactNumber(ownedSameNumber)}
-                    </span>
-                  )}
-                </div>
-                <input
-                  id="same-copy-input"
-                  type="text"
-                  inputMode="numeric"
-                  value={ownedSameInput}
-                  onChange={(e) => setOwnedSameInput(e.target.value)}
-                  placeholder="0"
-                  className={cn(
-                    CALC_MD3.dataInput,
-                    "h-11 min-h-[44px] text-base font-mono font-bold"
-                  )}
-                />
-              </div>
-
-              {/* Phôi bất kỳ cùng phẩm chất */}
-              <div className="rounded-xl border border-border/60 bg-background/50 p-3 space-y-1.5">
-                <div className="flex items-center justify-between">
-                  <label
-                    htmlFor="any-fodder-input"
-                    className="text-xs font-sans font-semibold text-muted-foreground"
-                  >
-                    🌟 {isVi ? "Phôi Bất Kỳ" : "Any Fodder"}
-                  </label>
-                  {ownedAnyNumber > 0 && (
-                    <span className="text-xs font-mono text-emerald-400 font-medium">
-                      {formatCompactNumber(ownedAnyNumber)}
-                    </span>
-                  )}
-                </div>
-                <input
-                  id="any-fodder-input"
-                  type="text"
-                  inputMode="numeric"
-                  value={ownedAnyInput}
-                  onChange={(e) => setOwnedAnyInput(e.target.value)}
-                  placeholder="0"
-                  className={cn(
-                    CALC_MD3.dataInput,
-                    "h-11 min-h-[44px] text-base font-mono font-bold"
-                  )}
-                />
-              </div>
-
-              {/* Tinh chất thú cưng */}
-              <div className="rounded-xl border border-border/60 bg-background/50 p-3 space-y-1.5">
-                <div className="flex items-center justify-between">
-                  <label
-                    htmlFor="essence-break-input"
-                    className="text-xs font-sans font-semibold text-muted-foreground"
-                  >
-                    🧪 {isVi ? "Tinh Chất Thú Cưng" : "Pet Essence"}
-                  </label>
-                  {ownedEssenceNumber > 0 && (
-                    <span className="text-xs font-mono text-emerald-400 font-medium">
-                      {formatCompactNumber(ownedEssenceNumber)}
-                    </span>
-                  )}
-                </div>
-                <input
-                  id="essence-break-input"
-                  type="text"
-                  inputMode="numeric"
-                  value={ownedEssenceInput}
-                  onChange={(e) => setOwnedEssenceInput(e.target.value)}
-                  placeholder="0"
-                  className={cn(
-                    CALC_MD3.dataInput,
-                    "h-11 min-h-[44px] text-base font-mono font-bold"
-                  )}
-                />
-              </div>
-            </div>
-          </div>
-
-          {/* PHÂN KHU 4: KẾT QUẢ TÍNH TOÁN NGUYÊN LIỆU ĐỘT PHÁ */}
-          <div className="space-y-4 pt-1">
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-              {/* Thẻ Bản Sao Cùng Loài */}
-              <div className="rounded-2xl border border-amber-500/30 bg-gradient-to-br from-amber-500/10 via-card to-card p-4 space-y-2">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-sans font-bold uppercase tracking-wider text-amber-500">
-                    🐾 {isVi ? "BẢN SAO CÙNG LOÀI" : "SAME COPIES"}
-                  </span>
-                  {result.missingSameCopies === 0 && result.requiredSameCopies > 0 && (
-                    <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-2 py-0.5 text-xs font-sans font-bold text-emerald-400">
-                      <CheckCircle2 className="h-3 w-3" />
-                      {isVi ? "Đủ" : "OK"}
-                    </span>
-                  )}
-                </div>
-
-                <div className="text-3xl font-heading font-black text-foreground tabular-nums">
-                  {formatExactNumber(result.requiredSameCopies)}
-                </div>
-
-                <div className="pt-2 border-t border-border/40 text-xs font-sans flex items-center justify-between">
-                  <span className="text-muted-foreground">
-                    {isVi ? "Sau trừ kho:" : "Deficit:"}
-                  </span>
-                  <span
-                    className={cn(
-                      "font-mono font-bold",
-                      result.missingSameCopies > 0 ? "text-rose-400" : "text-emerald-400"
-                    )}
-                  >
-                    {result.missingSameCopies > 0
-                      ? isVi
-                        ? `Thiếu ${formatExactNumber(result.missingSameCopies)}`
-                        : `Need ${formatExactNumber(result.missingSameCopies)}`
-                      : isVi
-                      ? "Đã đủ"
-                      : "Ready"}
-                  </span>
-                </div>
-              </div>
-
-              {/* Thẻ Phôi Bất Kỳ */}
-              <div className="rounded-2xl border border-sky-500/30 bg-gradient-to-br from-sky-500/10 via-card to-card p-4 space-y-2">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-sans font-bold uppercase tracking-wider text-sky-400">
-                    🌟 {isVi ? "PHÔI BẤT KỲ CÙNG PHẨM" : "ANY FODDER"}
-                  </span>
-                  {result.missingAnyFodder === 0 && result.requiredAnyFodder > 0 && (
-                    <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-2 py-0.5 text-xs font-sans font-bold text-emerald-400">
-                      <CheckCircle2 className="h-3 w-3" />
-                      {isVi ? "Đủ" : "OK"}
-                    </span>
-                  )}
-                </div>
-
-                <div className="text-3xl font-heading font-black text-foreground tabular-nums">
-                  {formatExactNumber(result.requiredAnyFodder)}
-                </div>
-
-                <div className="pt-2 border-t border-border/40 text-xs font-sans flex items-center justify-between">
-                  <span className="text-muted-foreground">
-                    {isVi ? "Sau trừ kho:" : "Deficit:"}
-                  </span>
-                  <span
-                    className={cn(
-                      "font-mono font-bold",
-                      result.missingAnyFodder > 0 ? "text-rose-400" : "text-emerald-400"
-                    )}
-                  >
-                    {result.missingAnyFodder > 0
-                      ? isVi
-                        ? `Thiếu ${formatExactNumber(result.missingAnyFodder)}`
-                        : `Need ${formatExactNumber(result.missingAnyFodder)}`
-                      : isVi
-                      ? "Đã đủ"
-                      : "Ready"}
-                  </span>
-                </div>
-              </div>
-
-              {/* Thẻ Tinh Chất Đột Phá */}
-              <div className="rounded-2xl border border-purple-500/30 bg-gradient-to-br from-purple-500/10 via-card to-card p-4 space-y-2">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-sans font-bold uppercase tracking-wider text-purple-400">
-                    🧪 {isVi ? "TINH CHẤT ĐỘT PHÁ" : "PET ESSENCE"}
-                  </span>
-                  {result.missingEssence === 0 && result.requiredEssence > 0 && (
-                    <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-2 py-0.5 text-xs font-sans font-bold text-emerald-400">
-                      <CheckCircle2 className="h-3 w-3" />
-                      {isVi ? "Đủ" : "OK"}
-                    </span>
-                  )}
-                </div>
-
-                <div className="text-3xl font-heading font-black text-foreground tabular-nums">
-                  {formatExactNumber(result.requiredEssence)}
-                </div>
-
-                <div className="pt-2 border-t border-border/40 text-xs font-sans flex items-center justify-between">
-                  <span className="text-muted-foreground">
-                    {isVi ? "Sau trừ kho:" : "Deficit:"}
-                  </span>
-                  <span
-                    className={cn(
-                      "font-mono font-bold",
-                      result.missingEssence > 0 ? "text-rose-400" : "text-emerald-400"
-                    )}
-                  >
-                    {result.missingEssence > 0
-                      ? isVi
-                        ? `Thiếu ${formatExactNumber(result.missingEssence)}`
-                        : `Need ${formatExactNumber(result.missingEssence)}`
-                      : isVi
-                      ? "Đã đủ"
-                      : "Ready"}
-                  </span>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          {/* PHÂN KHU 5: BẢNG KÊ CHI TIẾT TỪNG BẬC ĐỘT PHÁ */}
-          <div className="pt-2">
-            <button
-              type="button"
-              onClick={() => setShowBreakdown((prev) => !prev)}
-              className="w-full min-h-[44px] flex items-center justify-between p-3.5 rounded-xl border border-border/60 bg-muted/30 hover:bg-muted/50 transition-colors text-xs font-sans font-semibold text-foreground"
-            >
-              <span className="flex items-center gap-2">
-                <Layers className="h-4 w-4 text-amber-500" />
-                {isVi
-                  ? `Xem Chi Tiết Từng Bậc Sao (${result.breakdown.length} Mốc Đột Phá)`
-                  : `View Breakthrough Breakdown (${result.breakdown.length} Steps)`}
-              </span>
-              {showBreakdown ? (
-                <ChevronUp className="h-4 w-4 text-muted-foreground" />
-              ) : (
-                <ChevronDown className="h-4 w-4 text-muted-foreground" />
-              )}
-            </button>
-
-            {showBreakdown && (
-              <div className="mt-3 rounded-xl border border-border/60 overflow-hidden bg-card/60">
-                <div className="overflow-x-auto max-h-80 scrollbar-thin">
-                  <table className="w-full text-left border-collapse text-xs">
-                    <thead className="bg-muted/80 sticky top-0 border-b border-border/60 z-10">
-                      <tr>
-                        <th className="p-2.5 font-bold text-muted-foreground">{isVi ? "Bậc Sao" : "Break"}</th>
-                        <th className="p-2.5 font-bold text-muted-foreground">{isVi ? "Bản Sao Bước" : "Step Same"}</th>
-                        <th className="p-2.5 font-bold text-muted-foreground">{isVi ? "Phôi Bước" : "Step Any"}</th>
-                        <th className="p-2.5 font-bold text-muted-foreground">{isVi ? "Tinh Chất Bước" : "Step Ess"}</th>
-                        <th className="p-2.5 font-bold text-muted-foreground">{isVi ? "Kế Thừa" : "Stat %"}</th>
-                        <th className="p-2.5 font-bold text-muted-foreground">{isVi ? "Trần Cấp" : "Max Lv"}</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-border/40 font-mono">
-                      {result.breakdown.map((row) => (
-                        <tr key={row.breakIndex} className="hover:bg-muted/30 transition-colors">
-                          <td className="p-2.5 font-bold text-foreground">
-                            Break {row.breakIndex} ({row.tierNameVi})
-                          </td>
-                          <td className="p-2.5 text-amber-400 font-semibold">
-                            {row.stepSame > 0 ? formatExactNumber(row.stepSame) : "-"}
-                          </td>
-                          <td className="p-2.5 text-sky-400">
-                            {row.stepAny > 0 ? formatExactNumber(row.stepAny) : "-"}
-                          </td>
-                          <td className="p-2.5 text-purple-400">
-                            {row.stepEssence > 0 ? formatExactNumber(row.stepEssence) : "-"}
-                          </td>
-                          <td className="p-2.5 text-emerald-400 font-bold">
-                            {row.inheritancePct.toFixed(2)}%
-                          </td>
-                          <td className="p-2.5 text-muted-foreground">
-                            Lv.{row.maxLevel}
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              </div>
             )}
           </div>
         </div>
-      </div>
+      )}
     </div>
   );
 }

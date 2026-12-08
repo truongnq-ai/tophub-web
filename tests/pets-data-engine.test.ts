@@ -3,10 +3,17 @@ import {
   PET_CATALOG,
   PET_LEVEL_COSTS,
   PET_BREAK_MILESTONES,
+  PET_BREAK_MILESTONES_BY_PROFILE,
   calculatePetLevelUpgrade,
   calculatePetBreakthroughUpgrade,
+  clampPetBreakRange,
   getPetById,
+  getPetMilestoneLabel,
+  getPetSkillMilestonesSummary,
 } from "@/content/calculators/pets-data";
+
+const VI_DIACRITIC_REGEX =
+  /[àáạảãâầấậẩẫăằắặẳẵèéẹẻẽêềếệểễìíịỉĩòóọỏõôồốộổỗơờớợởỡùúụủũưừứựửữỳýỵỷỹđÀÁẠẢÃÂẦẤẬẨẪĂẰẮẶẲẴÈÉẸẺẼÊỀẾỆỂỄÌÍỊỈĨÒÓỌỎÕÔỒỐỘỔỖƠỜỚỢỞỠÙÚỤỦŨƯỪỨỰỬỮỲÝỴỶỸĐ]/;
 
 describe("Pets Data Engine & SSoT Matrices", () => {
   describe("PET_CATALOG", () => {
@@ -220,7 +227,7 @@ describe("Pets Data Engine & SSoT Matrices", () => {
       expect(result.requiredAnyFodder).toBe(5);
       expect(result.requiredEssence).toBe(0);
       expect(result.targetInheritancePct).toBe(36.0);
-      expect(result.targetForm).toBe(1);
+      expect(result.targetForm).toBe(2);
     });
 
     it("should subtract inventory copies and clamp properly", () => {
@@ -245,6 +252,80 @@ describe("Pets Data Engine & SSoT Matrices", () => {
       expect(calculatePetBreakthroughUpgrade({ fromBreak: 0, toBreak: 9 }).targetForm).toBe(2);
       expect(calculatePetBreakthroughUpgrade({ fromBreak: 0, toBreak: 13 }).targetForm).toBe(3);
       expect(calculatePetBreakthroughUpgrade({ fromBreak: 0, toBreak: 23 }).targetForm).toBe(4);
+    });
+  });
+
+  describe("3 Breakthrough Profiles & Bilingual Helpers (Meta.bytes SSoT)", () => {
+    it("assigns correct Meta.bytes breakProfile for all 21 pets", () => {
+      expect(getPetById(830001)?.breakProfile).toBe("rare_standard");
+      expect(getPetById(830002)?.breakProfile).toBe("rare_standard");
+      expect(getPetById(830003)?.breakProfile).toBe("rare_standard");
+      expect(getPetById(840007)?.breakProfile).toBe("epic_standard");
+      expect(getPetById(840015)?.breakProfile).toBe("epic_fodder_only");
+      expect(getPetById(840017)?.breakProfile).toBe("epic_fodder_only");
+      expect(Object.keys(PET_BREAK_MILESTONES_BY_PROFILE)).toEqual([
+        "rare_standard",
+        "epic_standard",
+        "epic_fodder_only",
+      ]);
+    });
+
+    it("calculates Rare pet (830001) cost from 0 to 17 including 15,500 Essence", () => {
+      const res = calculatePetBreakthroughUpgrade({
+        petId: 830001,
+        fromBreak: 0,
+        toBreak: 17,
+      });
+      expect(res.requiredSameCopies).toBe(46);
+      expect(res.requiredAnyFodder).toBe(96);
+      expect(res.requiredEssence).toBe(15500);
+      expect(res.targetInheritancePct).toBe(88);
+      expect(res.targetForm).toBe(4);
+    });
+
+    it("calculates Fodder-Only pets (840015 & 840017) with 0 Same Copies and 268 Any Fodder", () => {
+      for (const petId of [840015, 840017]) {
+        const res = calculatePetBreakthroughUpgrade({
+          petId,
+          fromBreak: 5,
+          toBreak: 23,
+        });
+        expect(res.requiredSameCopies).toBe(0);
+        expect(res.requiredAnyFodder).toBe(268);
+        expect(res.requiredEssence).toBe(31000);
+      }
+    });
+
+    it("clamps break range safely when switching pets and generates clean labels without 'Break'", () => {
+      const slime = getPetById(830001)!;
+      const clamped = clampPetBreakRange(slime, 18, 23);
+      expect(clamped).toEqual({ fromBreak: 16, toBreak: 17 });
+
+      for (const b of [0, 4, 5, 10, 11, 16, 17, 22, 23]) {
+        const vi = getPetMilestoneLabel(b, b <= 4 ? "rare_standard" : "epic_standard", "vi");
+        const en = getPetMilestoneLabel(b, b <= 4 ? "rare_standard" : "epic_standard", "en");
+        expect(vi.full).not.toMatch(/\bBreak\b/i);
+        expect(en.full).not.toMatch(/\bBreak\b/i);
+        expect(VI_DIACRITIC_REGEX.test(en.full)).toBe(false);
+      }
+    });
+
+    it("has zero Vietnamese diacritics in all English pet, form, and skill names and no raw locale keys", () => {
+      for (const pet of PET_CATALOG) {
+        expect(VI_DIACRITIC_REGEX.test(pet.nameEn)).toBe(false);
+        expect(VI_DIACRITIC_REGEX.test(pet.factionEn)).toBe(false);
+        for (const form of pet.forms) {
+          expect(VI_DIACRITIC_REGEX.test(form.nameEn)).toBe(false);
+        }
+        for (const sk of pet.skills) {
+          expect(sk.nameVi).not.toMatch(/^hero_skill_name_/);
+          expect(VI_DIACRITIC_REGEX.test(sk.nameEn)).toBe(false);
+        }
+      }
+      const flicker = getPetById(840007)!;
+      const unlocks = getPetSkillMilestonesSummary(flicker.breakProfile, flicker.skills, "vi");
+      expect(unlocks.some((u) => u.breakIndex === 11 && u.eventSummary.includes("Skill 3"))).toBe(true);
+      expect(unlocks.some((u) => u.breakIndex === 23 && u.formNumber === 4)).toBe(true);
     });
   });
 });

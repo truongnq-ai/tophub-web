@@ -1227,16 +1227,16 @@ export const CALCULATOR_ZONES: CalculatorZone[] = [
               en: "7.2 Breakthrough",
             },
             fullTitle: {
-              vi: "7.2 Đột Phá Sao Thú Cưng (Break 0 ➔ Break 23 / 20% ➔ 108%)",
-              en: "7.2 Pet Star Breakthrough (Break 0 to Break 23 / 20% to 108%)",
+              vi: "7.2 Đột Phá Sao Thú Cưng (Hiếm 0★ ➔ Đỉnh Cao F4 / 20% ➔ 108%)",
+              en: "7.2 Pet Star Breakthrough (Rare 0★ to Apex F4 / 20% to 108%)",
             },
             summary: {
-              vi: "Tính Bản sao cùng loài, Phôi bất kỳ và Tinh chất đột phá qua 23 bậc sao, xem trước 4 hình thái ngoại hình và cấp độ kỹ năng.",
-              en: "Calculate same-species copies, any fodder, and breakthrough essence across 23 milestones, previewing 4 form evolutions and skill levels.",
+              vi: "Tính Bản sao cùng loài, Phôi bất kỳ và Tinh chất đột phá theo mốc sao thực tế, xem trước 4 hình thái tiến hóa và mốc mở khóa kỹ năng.",
+              en: "Calculate same-species copies, any fodder, and breakthrough essence across star milestones, previewing 4 form evolutions and skill unlock gates.",
             },
             dataSourceTab: {
-              vi: "Bảng pet_detail & pet_break — Đột Phá Break 0–23",
-              en: "Tables pet_detail & pet_break — Breakthrough 0–23",
+              vi: "Bảng pet_detail & pet_break — Ma Trận Đột Phá Sao & Hình Thái",
+              en: "Tables pet_detail & pet_break — Star & Form Evolution Matrix",
             },
             materials: [
               CALCULATOR_MATERIALS.samePetCopy,
@@ -1246,17 +1246,17 @@ export const CALCULATOR_ZONES: CalculatorZone[] = [
             exampleCase: {
               vi: {
                 question:
-                  "Đột phá Thú Cưng Cam từ Sử Thi 0★ (Break 5) lên Huyền Thoại 5★ (Break 16) cần bao nhiêu Bản sao và Phôi, tỷ lệ kế thừa tăng lên bao nhiêu?",
+                  "Đột phá Thú Cưng Cam từ Sử Thi 0★ lên Huyền Thoại 5★ cần bao nhiêu Bản sao và Phôi, tỷ lệ kế thừa tăng lên bao nhiêu?",
                 inputPreview:
-                  "Mèo Ánh Lửa • Đang ở: Break 5 (Sử Thi 0★) ➔ Mục tiêu: Break 16 (Huyền Thoại 5★)",
+                  "Mèo Ánh Lửa • Đang ở: Sử Thi 0★ ➔ Mục tiêu: Huyền Thoại 5★",
                 outputPreview:
-                  "18 Bản sao cùng loài + 71 Phôi bất kỳ • Kế thừa tăng: 36.00% ➔ 80.00% (+44.00%) • Hình thái Form 3",
+                  "18 Bản sao cùng loài + 71 Phôi bất kỳ • Kế thừa tăng: 36.00% ➔ 80.00% (+44.00%) • Hình thái F3",
               },
               en: {
                 question:
-                  "Promoting a Mythic Pet from Epic 0★ (Break 5) to Legendary 5★ (Break 16) — how many copies and fodder are required, and what is the new stat inheritance?",
+                  "Promoting a Mythic Pet from Epic 0★ to Legendary 5★ — how many copies and fodder are required, and what is the new stat inheritance?",
                 inputPreview:
-                  "Flickerkit • Current: Break 5 (Epic 0★) ➔ Target: Break 16 (Legendary 5★)",
+                  "Flickerkit • Current: Epic 0★ ➔ Target: Legendary 5★",
                 outputPreview:
                   "18 Same Copies + 71 Any Fodder • Stat inheritance: 36.00% ➔ 80.00% (+44.00%) • Form 3",
               },

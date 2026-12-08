@@ -13,6 +13,8 @@ export interface CalculatorInfoPopoverProps {
   readonly triggerLabel?: string;
   readonly triggerTestId?: string;
   readonly dialogTestId?: string;
+  readonly open?: boolean;
+  readonly onOpenChange?: (nextOpen: boolean) => void;
   readonly className?: string;
   readonly children: React.ReactNode;
 }
@@ -24,19 +26,33 @@ export function CalculatorInfoPopover({
   triggerLabel,
   triggerTestId = "calculator-info-popover-trigger",
   dialogTestId = "calculator-info-popover-dialog",
+  open,
+  onOpenChange,
   className,
   children,
 }: CalculatorInfoPopoverProps) {
   const isVi = locale === "vi";
-  const [isOpen, setIsOpen] = useState<boolean>(false);
+  const [internalOpen, setInternalOpen] = useState<boolean>(false);
+  const isControlled = open !== undefined;
+  const isOpen = isControlled ? open : internalOpen;
+
+  const setOpenState = useCallback(
+    (next: boolean) => {
+      if (!isControlled) {
+        setInternalOpen(next);
+      }
+      onOpenChange?.(next);
+    },
+    [isControlled, onOpenChange]
+  );
 
   const handleClose = useCallback(() => {
-    setIsOpen(false);
-  }, []);
+    setOpenState(false);
+  }, [setOpenState]);
 
   const handleToggle = useCallback(() => {
-    setIsOpen((prev) => !prev);
-  }, []);
+    setOpenState(!isOpen);
+  }, [isOpen, setOpenState]);
 
   const handleStopPropagation = useCallback(
     (event: React.MouseEvent<HTMLDivElement>) => {
@@ -49,12 +65,12 @@ export function CalculatorInfoPopover({
     if (!isOpen) return;
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
-        setIsOpen(false);
+        setOpenState(false);
       }
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [isOpen]);
+  }, [isOpen, setOpenState]);
 
   const ariaLabel =
     triggerLabel ??

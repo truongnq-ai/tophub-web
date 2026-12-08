@@ -1,11 +1,13 @@
 "use client";
 
-import React, { useMemo, useRef } from "react";
-import { Star, Sparkles, Flame, Check } from "lucide-react";
+import React, { useCallback, useMemo, useRef, useState } from "react";
+import { Info, Sparkles } from "lucide-react";
 import {
-  PET_BREAK_MILESTONES,
-  type PetBreakMilestone,
+  getPetBreakMilestones,
+  getPetMilestoneLabel,
+  type PetBreakProfileId,
 } from "@/content/calculators/pets-data";
+import type { CalculatorLocale } from "@/content/calculators/types";
 import { cn } from "@/lib/utils";
 import {
   CALC_MD3,
@@ -17,88 +19,55 @@ export interface PetBreakthroughStarTrackProps {
   readonly maxBreak: number;
   readonly fromBreak: number;
   readonly toBreak: number;
-  readonly locale: "vi" | "en";
+  readonly profile: PetBreakProfileId;
+  readonly locale: CalculatorLocale;
   readonly onChangeRange: (nextFrom: number, nextTo: number) => void;
+  readonly onOpenSkillGuide?: () => void;
 }
 
-type BreakthroughTierCategory = "rare" | "epic" | "legendary" | "mythic" | "titan";
-
-interface TierGroupDef {
-  readonly id: BreakthroughTierCategory;
-  readonly nameVi: string;
-  readonly nameEn: string;
-  readonly colorClass: string;
-  readonly borderClass: string;
-  readonly bgActive: string;
-  readonly glowClass: string;
-  readonly minIndex: number;
-  readonly maxIndex: number;
+interface QuickChipDef {
+  readonly breakIndex: number;
+  readonly labelVi: string;
+  readonly labelEn: string;
 }
 
-const TIER_GROUPS: readonly TierGroupDef[] = [
-  {
-    id: "rare",
-    nameVi: "Hiếm (Lam)",
-    nameEn: "Rare (Blue)",
-    colorClass: "text-sky-400",
-    borderClass: "border-sky-500/40",
-    bgActive: "bg-sky-500/20 text-sky-300 border-sky-400 shadow-[0_0_10px_rgba(56,189,248,0.35)]",
-    glowClass: "shadow-[0_0_8px_rgba(56,189,248,0.4)]",
-    minIndex: 0,
-    maxIndex: 4,
-  },
-  {
-    id: "epic",
-    nameVi: "Sử Thi (Tím)",
-    nameEn: "Epic (Purple)",
-    colorClass: "text-purple-400",
-    borderClass: "border-purple-500/40",
-    bgActive: "bg-purple-500/20 text-purple-300 border-purple-400 shadow-[0_0_10px_rgba(192,132,252,0.35)]",
-    glowClass: "shadow-[0_0_8px_rgba(192,132,252,0.4)]",
-    minIndex: 5,
-    maxIndex: 10,
-  },
-  {
-    id: "legendary",
-    nameVi: "Huyền Thoại (Cam)",
-    nameEn: "Legendary (Orange)",
-    colorClass: "text-amber-400",
-    borderClass: "border-amber-500/40",
-    bgActive: "bg-amber-500/20 text-amber-300 border-amber-400 shadow-[0_0_10px_rgba(251,146,60,0.35)]",
-    glowClass: "shadow-[0_0_8px_rgba(251,146,60,0.4)]",
-    minIndex: 11,
-    maxIndex: 16,
-  },
-  {
-    id: "mythic",
-    nameVi: "Thần Thoại (Đỏ)",
-    nameEn: "Mythic (Red)",
-    colorClass: "text-rose-400",
-    borderClass: "border-rose-500/40",
-    bgActive: "bg-rose-500/20 text-rose-300 border-rose-400 shadow-[0_0_10px_rgba(244,63,94,0.35)]",
-    glowClass: "shadow-[0_0_8px_rgba(244,63,94,0.4)]",
-    minIndex: 17,
-    maxIndex: 22,
-  },
-  {
-    id: "titan",
-    nameVi: "Titan (Lửa)",
-    nameEn: "Titan (Flame)",
-    colorClass: "text-rose-500",
-    borderClass: "border-rose-500/60",
-    bgActive: "bg-gradient-to-r from-rose-500/25 to-amber-500/25 text-amber-300 border-amber-400 shadow-[0_0_12px_rgba(239,68,68,0.5)]",
-    glowClass: "shadow-[0_0_10px_rgba(239,68,68,0.6)]",
-    minIndex: 23,
-    maxIndex: 23,
-  },
+const RARE_QUICK_CHIPS: readonly QuickChipDef[] = [
+  { breakIndex: 4, labelVi: "F2 • Lam 4★", labelEn: "F2 • Rare 4★" },
+  { breakIndex: 5, labelVi: "Mở Skill 2", labelEn: "Unlock Skill 2" },
+  { breakIndex: 8, labelVi: "F3 • Tím 3★", labelEn: "F3 • Epic 3★" },
+  { breakIndex: 11, labelVi: "Mở Skill 3", labelEn: "Unlock Skill 3" },
+  { breakIndex: 17, labelVi: "F4 • Đỏ 0★", labelEn: "F4 • Mythic 0★" },
 ];
 
-function getTierForBreakIndex(breakIndex: number): TierGroupDef {
-  if (breakIndex <= 4) return TIER_GROUPS[0]!;
-  if (breakIndex <= 10) return TIER_GROUPS[1]!;
-  if (breakIndex <= 16) return TIER_GROUPS[2]!;
-  if (breakIndex <= 22) return TIER_GROUPS[3]!;
-  return TIER_GROUPS[4]!;
+const EPIC_QUICK_CHIPS: readonly QuickChipDef[] = [
+  { breakIndex: 9, labelVi: "F2 • Tím 4★", labelEn: "F2 • Epic 4★" },
+  { breakIndex: 11, labelVi: "Mở Skill 3", labelEn: "Unlock Skill 3" },
+  { breakIndex: 13, labelVi: "F3 • Cam 2★", labelEn: "F3 • Leg 2★" },
+  { breakIndex: 16, labelVi: "Cam 5★", labelEn: "Leg 5★" },
+  { breakIndex: 17, labelVi: "Mở Skill 4", labelEn: "Unlock Skill 4" },
+  { breakIndex: 23, labelVi: "F4 • Đỉnh Cao", labelEn: "F4 • Apex" },
+];
+
+const TIER_TICK_INDICES: Readonly<Record<PetBreakProfileId, readonly number[]>> = {
+  rare_standard: [4, 5, 8, 11, 17],
+  epic_standard: [9, 11, 13, 17, 23],
+  epic_fodder_only: [9, 11, 13, 17, 23],
+};
+
+function getTierBadgeStyle(
+  tierKey: "rare" | "epic" | "legendary" | "mythic" | "apex"
+): string {
+  switch (tierKey) {
+    case "rare":
+      return "bg-sky-500/15 text-sky-700 dark:text-sky-300";
+    case "epic":
+      return "bg-purple-500/15 text-purple-700 dark:text-purple-300";
+    case "legendary":
+      return "bg-amber-500/15 text-amber-800 dark:text-amber-300";
+    case "mythic":
+    case "apex":
+      return "bg-rose-500/15 text-rose-700 dark:text-rose-300";
+  }
 }
 
 export function PetBreakthroughStarTrack({
@@ -106,392 +75,441 @@ export function PetBreakthroughStarTrack({
   maxBreak,
   fromBreak,
   toBreak,
+  profile,
   locale,
   onChangeRange,
+  onOpenSkillGuide,
 }: PetBreakthroughStarTrackProps): React.JSX.Element {
   const isVi = locale === "vi";
-  const scrollContainerRef = useRef<HTMLDivElement>(null);
+  const trackRef = useRef<HTMLDivElement>(null);
+  const draggingThumbRef = useRef<"from" | "to" | null>(null);
+  const [activeThumb, setActiveThumb] = useState<"from" | "to" | null>(null);
 
-  // Clamped safe values
-  const safeMin = Math.max(0, Math.min(minBreak, 23));
+  const safeMin = Math.max(0, Math.min(minBreak, 22));
   const safeMax = Math.max(safeMin + 1, Math.min(maxBreak, 23));
-  const safeFrom = Math.max(safeMin, Math.min(safeMax - 1, fromBreak));
-  const safeTo = Math.max(safeFrom + 1, Math.min(safeMax, toBreak));
+  const safeFrom = Math.max(safeMin, Math.min(safeMax - 1, Math.floor(fromBreak)));
+  const safeTo = Math.max(safeFrom + 1, Math.min(safeMax, Math.floor(toBreak)));
 
   const totalSteps = Math.max(1, safeMax - safeMin);
   const progressStartPct = ((safeFrom - safeMin) / totalSteps) * 100;
   const progressEndPct = ((safeTo - safeMin) / totalSteps) * 100;
 
-  const visibleMilestones: PetBreakMilestone[] = useMemo(() => {
-    return PET_BREAK_MILESTONES.slice(safeMin, safeMax + 1);
-  }, [safeMin, safeMax]);
+  const milestones = useMemo(() => getPetBreakMilestones(profile), [profile]);
 
-  const currentMilestone = PET_BREAK_MILESTONES[safeFrom] ?? PET_BREAK_MILESTONES[0]!;
-  const targetMilestone = PET_BREAK_MILESTONES[safeTo] ?? PET_BREAK_MILESTONES[0]!;
+  const currentRow = useMemo(
+    () => milestones.find((m) => m.breakIndex === safeFrom) ?? milestones[0],
+    [milestones, safeFrom]
+  );
+  const targetRow = useMemo(
+    () => milestones.find((m) => m.breakIndex === safeTo) ?? milestones[milestones.length - 1],
+    [milestones, safeTo]
+  );
 
-  const handleFromChange = (raw: number) => {
-    const nextFrom = Math.max(safeMin, Math.min(safeMax - 1, Math.floor(raw)));
-    if (nextFrom >= safeTo) {
-      onChangeRange(nextFrom, Math.min(safeMax, nextFrom + 1));
-    } else {
+  const fromLabel = useMemo(
+    () => getPetMilestoneLabel(safeFrom, profile, locale),
+    [safeFrom, profile, locale]
+  );
+  const toLabel = useMemo(
+    () => getPetMilestoneLabel(safeTo, profile, locale),
+    [safeTo, profile, locale]
+  );
+  const minAxisLabel = useMemo(
+    () => getPetMilestoneLabel(safeMin, profile, locale),
+    [safeMin, profile, locale]
+  );
+  const midBreak = Math.round((safeMin + safeMax) / 2);
+  const midAxisLabel = useMemo(
+    () => getPetMilestoneLabel(midBreak, profile, locale),
+    [midBreak, profile, locale]
+  );
+  const maxAxisLabel = useMemo(
+    () => getPetMilestoneLabel(safeMax, profile, locale),
+    [safeMax, profile, locale]
+  );
+
+  const quickChips = useMemo(
+    () =>
+      (profile === "rare_standard" ? RARE_QUICK_CHIPS : EPIC_QUICK_CHIPS).filter(
+        (c) => c.breakIndex > safeMin && c.breakIndex <= safeMax
+      ),
+    [profile, safeMin, safeMax]
+  );
+
+  const tickMarkers = useMemo(
+    () =>
+      (TIER_TICK_INDICES[profile] ?? [])
+        .filter((idx) => idx > safeMin && idx < safeMax)
+        .map((idx) => ({
+          idx,
+          pct: ((idx - safeMin) / totalSteps) * 100,
+        })),
+    [profile, safeMin, safeMax, totalSteps]
+  );
+
+  const handleFromChange = useCallback(
+    (raw: number) => {
+      const nextFrom = Math.max(safeMin, Math.min(safeTo - 1, Math.floor(raw)));
       onChangeRange(nextFrom, safeTo);
-    }
-  };
+    },
+    [safeMin, safeTo, onChangeRange]
+  );
 
-  const handleToChange = (raw: number) => {
-    const nextTo = Math.max(safeMin + 1, Math.min(safeMax, Math.floor(raw)));
-    if (nextTo <= safeFrom) {
-      onChangeRange(Math.max(safeMin, nextTo - 1), nextTo);
-    } else {
+  const handleToChange = useCallback(
+    (raw: number) => {
+      const nextTo = Math.max(safeFrom + 1, Math.min(safeMax, Math.floor(raw)));
       onChangeRange(safeFrom, nextTo);
-    }
-  };
+    },
+    [safeFrom, safeMax, onChangeRange]
+  );
 
-  const handleNodeClick = (nodeBreak: number) => {
-    if (nodeBreak < safeFrom) {
-      onChangeRange(nodeBreak, safeTo);
-    } else if (nodeBreak > safeFrom) {
-      onChangeRange(safeFrom, nodeBreak);
-    } else if (nodeBreak === safeFrom && safeFrom > safeMin) {
-      onChangeRange(safeFrom - 1, safeTo);
-    }
-  };
+  const resolveStepFromClientX = useCallback(
+    (clientX: number): number | null => {
+      if (!Number.isFinite(clientX)) return null;
+      const el = trackRef.current;
+      if (!el) return null;
+      const rect = el.getBoundingClientRect();
+      if (!Number.isFinite(rect.width) || rect.width <= 0) return null;
+      const ratio = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
+      return Math.round(safeMin + ratio * totalSteps);
+    },
+    [safeMin, totalSteps]
+  );
+
+  const applyThumbStep = useCallback(
+    (thumb: "from" | "to", step: number) => {
+      if (thumb === "from") {
+        handleFromChange(step);
+      } else {
+        handleToChange(step);
+      }
+    },
+    [handleFromChange, handleToChange]
+  );
+
+  const handleTrackPointerDown = useCallback(
+    (event: React.PointerEvent<HTMLDivElement>) => {
+      const step = resolveStepFromClientX(event.clientX);
+      if (step === null) return;
+      const distFrom = Math.abs(step - safeFrom);
+      const distTo = Math.abs(step - safeTo);
+      const chosen: "from" | "to" =
+        step <= safeFrom ? "from" : step >= safeTo ? "to" : distFrom < distTo ? "from" : "to";
+
+      draggingThumbRef.current = chosen;
+      setActiveThumb(chosen);
+      event.currentTarget.setPointerCapture?.(event.pointerId);
+      applyThumbStep(chosen, step);
+    },
+    [resolveStepFromClientX, safeFrom, safeTo, applyThumbStep]
+  );
+
+  const handleHandlePointerDown = useCallback(
+    (thumb: "from" | "to", event: React.PointerEvent<HTMLDivElement>) => {
+      event.stopPropagation();
+      draggingThumbRef.current = thumb;
+      setActiveThumb(thumb);
+      trackRef.current?.setPointerCapture?.(event.pointerId);
+    },
+    []
+  );
+
+  const handleTrackPointerMove = useCallback(
+    (event: React.PointerEvent<HTMLDivElement>) => {
+      const dragging = draggingThumbRef.current;
+      if (!dragging) return;
+      const step = resolveStepFromClientX(event.clientX);
+      if (step === null) return;
+      applyThumbStep(dragging, step);
+    },
+    [resolveStepFromClientX, applyThumbStep]
+  );
+
+  const handleTrackPointerEnd = useCallback(() => {
+    draggingThumbRef.current = null;
+    setActiveThumb(null);
+  }, []);
+
+  const handleSliderKeyDown = useCallback(
+    (thumb: "from" | "to", event: React.KeyboardEvent<HTMLDivElement>) => {
+      const currentVal = thumb === "from" ? safeFrom : safeTo;
+      let nextVal: number | null = null;
+
+      if (event.key === "ArrowLeft" || event.key === "ArrowDown") {
+        nextVal = currentVal - 1;
+      } else if (event.key === "ArrowRight" || event.key === "ArrowUp") {
+        nextVal = currentVal + 1;
+      } else if (event.key === "Home") {
+        nextVal = thumb === "from" ? safeMin : safeFrom + 1;
+      } else if (event.key === "End") {
+        nextVal = thumb === "from" ? safeTo - 1 : safeMax;
+      }
+
+      if (nextVal !== null) {
+        event.preventDefault();
+        applyThumbStep(thumb, nextVal);
+      }
+    },
+    [safeFrom, safeTo, safeMin, safeMax, applyThumbStep]
+  );
+
+  const handleQuickChipClick = useCallback(
+    (targetStep: number) => {
+      const clampedTarget = Math.max(safeMin + 1, Math.min(safeMax, targetStep));
+      const nextFrom =
+        clampedTarget <= safeFrom ? Math.max(safeMin, clampedTarget - 1) : safeFrom;
+      onChangeRange(nextFrom, clampedTarget);
+    },
+    [safeMin, safeMax, safeFrom, onChangeRange]
+  );
 
   const isSingleStep = safeTo === safeFrom + 1;
-
-  const scrollToTier = (tierIndex: number) => {
-    if (!scrollContainerRef.current) return;
-    const targetElement = scrollContainerRef.current.querySelector(
-      `[data-break-index="${tierIndex}"]`
-    );
-    if (targetElement) {
-      targetElement.scrollIntoView({ behavior: "smooth", inline: "center", block: "nearest" });
-    }
-  };
 
   return (
     <div
       data-testid="pet-breakthrough-star-track"
-      className={cn(
-        CALC_MD3.tonalGroup,
-        "space-y-4 bg-slate-900/40 ring-1 ring-border/60"
-      )}
+      className={cn(CALC_MD3.tonalGroup, "space-y-4")}
     >
-      {/* 1. Header: Status Summary + Quick Single-Step Toggle */}
+      {/* 1. Header: Milestone Range Summary + Quick +1 Step */}
       <div className="flex flex-wrap items-center justify-between gap-2.5">
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="flex h-6 w-6 items-center justify-center rounded-full bg-amber-500/20 text-amber-500 text-xs font-mono font-bold">
-            2
-          </span>
-          <h2 className="text-sm sm:text-base font-heading font-bold text-foreground">
-            {isVi
-              ? "Thanh Kéo Đột Phá Sao (Break 0 ➔ 23)"
-              : "Pet Breakthrough Star Track (Break 0 ➔ 23)"}
+        <div className="space-y-1">
+          <h2 className="font-heading text-base font-bold text-foreground">
+            {isVi ? "Khoảng Mốc Đột Phá Sao" : "Star Breakthrough Range"}
           </h2>
-          <span className="rounded-lg bg-amber-500/15 px-2.5 py-0.5 text-xs font-sans font-bold text-amber-300">
-            Break {safeFrom} ➔ Break {safeTo} (
-            <span className="font-mono tabular-nums">+{safeTo - safeFrom}</span>{" "}
-            {isVi ? "Bậc" : "Steps"} |{" "}
-            <span className="font-mono tabular-nums">
-              {currentMilestone.inheritancePct}% ➔ {targetMilestone.inheritancePct}%
+          <div className="flex flex-wrap items-center gap-1.5 text-xs font-sans">
+            <span className={cn("rounded-lg px-2 py-0.5 font-bold", getTierBadgeStyle(fromLabel.tierKey))}>
+              {fromLabel.full}
             </span>
-            )
-          </span>
-        </div>
-
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            data-testid="pet-star-track-single-step"
-            onClick={() => {
-              if (isSingleStep && safeTo < safeMax) {
-                onChangeRange(safeFrom + 1, safeTo + 1);
-              } else {
-                onChangeRange(safeFrom, Math.min(safeMax, safeFrom + 1));
-              }
-            }}
-            className={cn(
-              "inline-flex min-h-[44px] items-center gap-1.5 rounded-xl px-3 text-xs font-sans font-bold transition-all cursor-pointer",
-              isSingleStep
-                ? "bg-amber-500 text-slate-950 font-bold shadow-sm"
-                : "bg-muted/60 text-muted-foreground hover:bg-amber-500/15 hover:text-foreground"
-            )}
-          >
-            <Sparkles className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-            <span>{isVi ? "+1 Bậc (Chuẩn Game)" : "+1 Step (In-Game)"}</span>
-          </button>
-        </div>
-      </div>
-
-      {/* 2. Dải Sao Phân Tầng Màu Sắc Trực Quan (Horizontal Visual Star Milestones Strip) */}
-      <div className="space-y-2">
-        <div className="flex items-center justify-between text-xs font-sans text-muted-foreground px-0.5">
-          <span className="font-semibold text-foreground/90">
-            {isVi ? "Dải sao phân tầng (Chạm để chọn nhanh):" : "Star milestones (Tap to jump):"}
-          </span>
-          <div className="hidden sm:flex items-center gap-3">
-            <span className="inline-flex items-center gap-1 text-purple-400 font-semibold">
-              <span className="h-2 w-2 rounded-full bg-purple-400" />
-              Sử Thi (Tím)
+            <span className="text-muted-foreground">➔</span>
+            <span className={cn("rounded-lg px-2 py-0.5 font-bold", getTierBadgeStyle(toLabel.tierKey))}>
+              {toLabel.full}
             </span>
-            <span className="inline-flex items-center gap-1 text-amber-400 font-semibold">
-              <span className="h-2 w-2 rounded-full bg-amber-400" />
-              Huyền Thoại (Cam)
+            <span className="rounded-lg bg-background/70 px-2 py-0.5 text-foreground">
+              <span className="font-mono font-bold tabular-nums">+{safeTo - safeFrom}</span>{" "}
+              {isVi ? "nấc" : "steps"}
             </span>
-            <span className="inline-flex items-center gap-1 text-rose-400 font-semibold">
-              <span className="h-2 w-2 rounded-full bg-rose-400" />
-              Thần Thoại (Đỏ)
-            </span>
-            <span className="inline-flex items-center gap-1 text-rose-500 font-semibold">
-              <Flame className="h-3 w-3 text-rose-500 inline" />
-              Titan
-            </span>
+            {currentRow && targetRow ? (
+              <span className="font-mono font-bold text-emerald-700 dark:text-emerald-400 tabular-nums">
+                {currentRow.inheritancePct}% ➔ {targetRow.inheritancePct}%
+              </span>
+            ) : null}
           </div>
         </div>
 
-        {/* Scrollable Container with Snap points */}
-        <div
-          ref={scrollContainerRef}
-          data-testid="pet-star-milestones-strip"
-          className="flex items-center gap-1.5 overflow-x-auto pb-2 pt-1 scroll-smooth focus:outline-none scrollbar-thin scrollbar-thumb-muted-foreground/30"
-          style={{ WebkitOverflowScrolling: "touch" }}
+        <button
+          type="button"
+          data-testid="pet-star-track-single-step"
+          onClick={() => {
+            if (isSingleStep && safeTo < safeMax) {
+              onChangeRange(safeFrom + 1, safeTo + 1);
+            } else {
+              onChangeRange(safeFrom, Math.min(safeMax, safeFrom + 1));
+            }
+          }}
+          className={cn(
+            CALC_MD3.chipButton,
+            "text-xs",
+            isSingleStep
+              ? "bg-amber-500 text-slate-950 font-bold shadow-sm"
+              : "bg-background/80 text-muted-foreground hover:bg-amber-500/15 hover:text-foreground"
+          )}
         >
-          {visibleMilestones.map((m) => {
-            const tierDef = getTierForBreakIndex(m.breakIndex);
-            const isStart = m.breakIndex === safeFrom;
-            const isTarget = m.breakIndex === safeTo;
-            const isInRange = m.breakIndex >= safeFrom && m.breakIndex <= safeTo;
-            const isTitan = m.breakIndex === 23;
-            const isFormEvolution =
-              (m.breakIndex === 9 && m.form === 2) ||
-              (m.breakIndex === 13 && m.form === 3) ||
-              (m.breakIndex === 23 && m.form === 4);
-
-            return (
-              <button
-                key={m.breakIndex}
-                type="button"
-                data-break-index={m.breakIndex}
-                data-testid={`pet-star-node-${m.breakIndex}`}
-                onClick={() => handleNodeClick(m.breakIndex)}
-                aria-label={`Break ${m.breakIndex} ${m.tierNameVi}`}
-                className={cn(
-                  "group relative flex min-h-[44px] min-w-[50px] shrink-0 flex-col items-center justify-center rounded-xl p-1.5 transition-all cursor-pointer border",
-                  // Selected Start Node
-                  isStart
-                    ? "ring-2 ring-purple-400 bg-purple-500/25 border-purple-400 shadow-md"
-                    : // Selected Target Node
-                    isTarget
-                    ? "ring-2 ring-amber-400 bg-amber-500/25 border-amber-400 shadow-md scale-105"
-                    : // Within illuminated Range
-                    isInRange
-                    ? cn(tierDef.bgActive, "border-opacity-80")
-                    : // Out of Range
-                      "bg-background/40 border-border/40 text-muted-foreground hover:bg-muted/50 hover:text-foreground"
-                )}
-              >
-                {/* Evolution Badge (F2, F3, F4) */}
-                {isFormEvolution && (
-                  <span
-                    className={cn(
-                      "absolute -top-2 rounded-full px-1.5 py-0.5 text-xs font-sans font-black tracking-tight text-slate-950 shadow-sm",
-                      m.form === 4 ? "bg-rose-500 text-white animate-pulse" : "bg-amber-400"
-                    )}
-                  >
-                    F{m.form}
-                  </span>
-                )}
-
-                {/* Star Icon or Flame */}
-                <div className="flex items-center justify-center">
-                  {isTitan ? (
-                    <Flame
-                      className={cn(
-                        "h-5 w-5 transition-transform",
-                        isInRange
-                          ? "text-rose-500 fill-rose-500 scale-110 drop-shadow-[0_0_8px_rgba(239,68,68,0.7)]"
-                          : "text-muted-foreground"
-                      )}
-                      aria-hidden="true"
-                    />
-                  ) : (
-                    <div className="relative flex items-center justify-center">
-                      <Star
-                        className={cn(
-                          "h-5 w-5 transition-transform",
-                          isInRange
-                            ? cn(tierDef.colorClass, "fill-current scale-105")
-                            : "text-muted-foreground/60"
-                        )}
-                        aria-hidden="true"
-                      />
-                      {m.starCount > 0 && (
-                        <span
-                          className={cn(
-                            "absolute font-mono text-xs font-black leading-none",
-                            isInRange ? "text-slate-950 dark:text-slate-900" : "text-foreground"
-                          )}
-                        >
-                          {m.starCount}
-                        </span>
-                      )}
-                    </div>
-                  )}
-                </div>
-
-                {/* Break Label */}
-                <span
-                  className={cn(
-                    "mt-0.5 font-mono text-xs font-bold leading-tight",
-                    isStart
-                      ? "text-purple-300 font-black"
-                      : isTarget
-                      ? "text-amber-300 font-black"
-                      : isInRange
-                      ? "text-foreground"
-                      : "text-muted-foreground/80"
-                  )}
-                >
-                  B{m.breakIndex}
-                </span>
-
-                {/* Indicator text (From / To) */}
-                {isStart && (
-                  <span className="absolute -bottom-2 rounded bg-purple-500 px-1 py-0.2 font-sans text-xs font-bold text-white shadow-sm">
-                    {isVi ? "Bắt đầu" : "From"}
-                  </span>
-                )}
-                {isTarget && (
-                  <span className="absolute -bottom-2 rounded bg-amber-500 px-1 py-0.2 font-sans text-xs font-bold text-slate-950 shadow-sm">
-                    {isVi ? "Đích" : "To"}
-                  </span>
-                )}
-              </button>
-            );
-          })}
-        </div>
+          <Sparkles className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+          <span>{isVi ? "+1 Nấc Kế Tiếp" : "+1 Next Step"}</span>
+        </button>
       </div>
 
-      {/* 3. Thanh Ray Trượt 2 Điểm Hợp Nhất (Unified Dual-Point Track Slider) */}
-      <div className="space-y-2 pt-2">
-        <div className="relative flex h-8 items-center">
-          {/* Base Track */}
-          <div className="h-3 w-full overflow-hidden rounded-full bg-slate-800 ring-1 ring-border/50">
-            {/* Active Range Gradient Ribbon */}
+      {/* 2. Clean Unified Dual-Dot Range Slider (Colored segment strictly between Start & Target) */}
+      <div className="space-y-1.5 px-1">
+        <div
+          ref={trackRef}
+          data-testid="pet-star-track-rail"
+          onPointerDown={handleTrackPointerDown}
+          onPointerMove={handleTrackPointerMove}
+          onPointerUp={handleTrackPointerEnd}
+          onPointerCancel={handleTrackPointerEnd}
+          className="relative flex h-11 w-full select-none items-center touch-none cursor-pointer"
+        >
+          {/* Base Neutral Track */}
+          <div className="relative h-2.5 w-full overflow-hidden rounded-full bg-slate-200 dark:bg-slate-800">
+            {/* Active Colored Range Between Start and Target Only */}
             <div
               data-testid="pet-star-track-progress-fill"
-              className="h-full rounded-full bg-gradient-to-r from-purple-500 via-amber-500 to-rose-500 transition-all duration-150 shadow-[0_0_12px_rgba(245,158,11,0.5)]"
+              className="absolute top-0 h-full rounded-full bg-gradient-to-r from-purple-500 via-amber-500 to-rose-500 transition-[left,width] duration-75"
               style={{
-                marginLeft: `${progressStartPct}%`,
-                width: `${Math.max(2, progressEndPct - progressStartPct)}%`,
+                left: `${progressStartPct}%`,
+                width: `${Math.max(0, progressEndPct - progressStartPct)}%`,
               }}
             />
           </div>
 
-          {/* HTML5 Range Input for Start Point (From) */}
-          <input
-            type="range"
-            min={safeMin}
-            max={safeMax - 1}
-            step={1}
-            value={safeFrom}
-            data-testid="pet-star-track-from-slider"
-            aria-label={isVi ? "Kéo mốc đột phá bắt đầu" : "Start breakthrough slider"}
-            onChange={(e) => handleFromChange(Number(e.target.value))}
-            className="w-full accent-purple-400 cursor-pointer h-7 opacity-90 absolute left-0 top-0"
-          />
+          {/* Subtle Tier Transition Ticks */}
+          {tickMarkers.map((tick) => (
+            <span
+              key={tick.idx}
+              aria-hidden="true"
+              className="pointer-events-none absolute top-1/2 h-3 w-0.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-foreground/20"
+              style={{ left: `${tick.pct}%` }}
+            />
+          ))}
 
-          {/* HTML5 Range Input for Target Point (To) */}
-          <input
-            type="range"
-            min={safeMin + 1}
-            max={safeMax}
-            step={1}
-            value={safeTo}
-            data-testid="pet-star-track-to-slider"
-            aria-label={isVi ? "Kéo mốc đột phá mục tiêu" : "Target breakthrough slider"}
-            onChange={(e) => handleToChange(Number(e.target.value))}
-            className="w-full accent-amber-400 cursor-pointer h-7 opacity-90 absolute left-0 top-0 pointer-events-auto"
-          />
+          {/* Start Handle (Dot) */}
+          <div
+            role="slider"
+            tabIndex={0}
+            data-testid="pet-star-track-from-handle"
+            aria-label={isVi ? "Điểm bắt đầu đột phá" : "Start breakthrough milestone"}
+            aria-valuemin={safeMin}
+            aria-valuemax={safeTo - 1}
+            aria-valuenow={safeFrom}
+            aria-valuetext={fromLabel.full}
+            onPointerDown={(e) => handleHandlePointerDown("from", e)}
+            onKeyDown={(e) => handleSliderKeyDown("from", e)}
+            style={{ left: `${progressStartPct}%` }}
+            className="absolute top-1/2 z-10 flex h-11 w-11 -translate-x-1/2 -translate-y-1/2 items-center justify-center cursor-grab active:cursor-grabbing focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-500 rounded-full"
+          >
+            <span
+              className={cn(
+                "block h-5 w-5 rounded-full bg-white ring-[3px] ring-purple-500 shadow-md transition-transform dark:bg-slate-950",
+                activeThumb === "from" ? "scale-125" : "hover:scale-110"
+              )}
+            />
+          </div>
+
+          {/* Target Handle (Dot) */}
+          <div
+            role="slider"
+            tabIndex={0}
+            data-testid="pet-star-track-to-handle"
+            aria-label={isVi ? "Điểm mục tiêu đột phá" : "Target breakthrough milestone"}
+            aria-valuemin={safeFrom + 1}
+            aria-valuemax={safeMax}
+            aria-valuenow={safeTo}
+            aria-valuetext={toLabel.full}
+            onPointerDown={(e) => handleHandlePointerDown("to", e)}
+            onKeyDown={(e) => handleSliderKeyDown("to", e)}
+            style={{ left: `${progressEndPct}%` }}
+            className="absolute top-1/2 z-20 flex h-11 w-11 -translate-x-1/2 -translate-y-1/2 items-center justify-center cursor-grab active:cursor-grabbing focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500 rounded-full"
+          >
+            <span
+              className={cn(
+                "block h-5 w-5 rounded-full bg-amber-500 ring-[3px] ring-white shadow-md transition-transform dark:ring-slate-950",
+                activeThumb === "to" ? "scale-125" : "hover:scale-110"
+              )}
+            />
+          </div>
         </div>
 
-        {/* Axis Labels */}
-        <div className="flex items-center justify-between text-xs font-mono text-muted-foreground px-1">
-          <span>Break {safeMin} ({PET_BREAK_MILESTONES[safeMin]?.tierNameVi})</span>
-          <span className="text-amber-400 font-semibold">
-            {isVi ? "Kéo thanh trên để chọn nhanh khoảng nâng cấp" : "Drag sliders to adjust range"}
-          </span>
-          <span>Break {safeMax} ({PET_BREAK_MILESTONES[safeMax]?.tierNameVi})</span>
+        {/* Clean 3-Point Axis Labels */}
+        <div className="flex items-center justify-between text-xs font-sans text-muted-foreground">
+          <span>{minAxisLabel.short}</span>
+          <span className="hidden sm:inline">{midAxisLabel.short}</span>
+          <span className="font-semibold text-foreground">{maxAxisLabel.short}</span>
         </div>
       </div>
 
-      {/* 4. Bộ Điều Khiển Vi Chỉnh 44px (Micro-Adjustment Steppers) */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
-        {/* Current Break Stepper */}
-        <div className="flex items-center justify-between gap-2 rounded-xl bg-background/60 p-2.5 ring-1 ring-border/50">
+      {/* 3. Two 44px Stepper Controls (Current & Target) */}
+      <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+        <div className="flex items-center justify-between gap-2 rounded-xl bg-background/70 p-2.5 ring-1 ring-purple-500/25">
           <div className="min-w-0">
-            <span className="text-xs font-sans font-semibold text-muted-foreground block">
-              {isVi ? "BẬC HIỆN TẠI (START):" : "CURRENT BREAK (FROM):"}
+            <span className="block text-xs font-sans font-semibold text-muted-foreground">
+              {isVi ? "Mốc hiện tại" : "Current Milestone"}
             </span>
-            <div className="flex items-center gap-1.5 mt-0.5">
-              <span className="text-sm font-mono font-bold text-foreground">
-                Break {safeFrom}
-              </span>
-              <span className="text-xs font-sans text-purple-400 font-semibold truncate max-w-[120px]">
-                {currentMilestone.tierNameVi}
-              </span>
-            </div>
+            <span
+              data-testid="pet-from-milestone-label"
+              className="mt-0.5 block truncate text-sm font-heading font-bold text-foreground"
+            >
+              {fromLabel.full}
+            </span>
           </div>
-          <div className="flex items-center gap-1.5 shrink-0">
+          <div className="flex shrink-0 items-center gap-1.5">
             <CalculatorStepperButton
               direction="decrease"
               testId="pet-from-break-decrease"
-              ariaLabel={isVi ? "Giảm bậc hiện tại" : "Decrease current break"}
+              ariaLabel={isVi ? "Giảm mốc hiện tại" : "Decrease current milestone"}
               disabled={safeFrom <= safeMin}
               onClick={() => handleFromChange(safeFrom - 1)}
             />
             <CalculatorStepperButton
               direction="increase"
               testId="pet-from-break-increase"
-              ariaLabel={isVi ? "Tăng bậc hiện tại" : "Increase current break"}
+              ariaLabel={isVi ? "Tăng mốc hiện tại" : "Increase current milestone"}
               disabled={safeFrom >= safeTo - 1}
               onClick={() => handleFromChange(safeFrom + 1)}
             />
           </div>
         </div>
 
-        {/* Target Break Stepper */}
-        <div className="flex items-center justify-between gap-2 rounded-xl bg-amber-500/10 p-2.5 ring-1 ring-amber-500/30">
+        <div className="flex items-center justify-between gap-2 rounded-xl bg-amber-500/10 p-2.5 ring-1 ring-amber-500/35">
           <div className="min-w-0">
-            <span className="text-xs font-sans font-semibold text-amber-300 block">
-              {isVi ? "BẬC MỤC TIÊU (TARGET):" : "TARGET BREAK (TO):"}
+            <span className="block text-xs font-sans font-semibold text-amber-700 dark:text-amber-300">
+              {isVi ? "Mốc mục tiêu" : "Target Milestone"}
             </span>
-            <div className="flex items-center gap-1.5 mt-0.5">
-              <span className="text-sm font-mono font-bold text-amber-400">
-                Break {safeTo}
-              </span>
-              <span className="text-xs font-sans text-amber-300 font-semibold truncate max-w-[120px]">
-                {targetMilestone.tierNameVi}
-              </span>
-            </div>
+            <span
+              data-testid="pet-to-milestone-label"
+              className="mt-0.5 block truncate text-sm font-heading font-bold text-foreground"
+            >
+              {toLabel.full}
+            </span>
           </div>
-          <div className="flex items-center gap-1.5 shrink-0">
+          <div className="flex shrink-0 items-center gap-1.5">
             <CalculatorStepperButton
               direction="decrease"
               testId="pet-to-break-decrease"
-              ariaLabel={isVi ? "Giảm bậc mục tiêu" : "Decrease target break"}
+              ariaLabel={isVi ? "Giảm mốc mục tiêu" : "Decrease target milestone"}
               disabled={safeTo <= safeFrom + 1}
               onClick={() => handleToChange(safeTo - 1)}
             />
             <CalculatorStepperButton
               direction="increase"
               testId="pet-to-break-increase"
-              ariaLabel={isVi ? "Tăng bậc mục tiêu" : "Increase target break"}
+              ariaLabel={isVi ? "Tăng mốc mục tiêu" : "Increase target milestone"}
               disabled={safeTo >= safeMax}
               onClick={() => handleToChange(safeTo + 1)}
             />
           </div>
         </div>
+      </div>
+
+      {/* 4. Quick Skill & Form Milestone Chips + Popup (i) Trigger */}
+      <div className="flex flex-wrap items-center gap-1.5">
+        <span className="mr-1 text-xs font-sans font-semibold text-muted-foreground">
+          {isVi ? "Mốc kỹ năng & hình thái:" : "Skill & form gates:"}
+        </span>
+        {quickChips.map((chip) => {
+          const isActive = safeTo === chip.breakIndex;
+          return (
+            <button
+              key={chip.breakIndex}
+              type="button"
+              data-testid={`pet-milestone-chip-${chip.breakIndex}`}
+              onClick={() => handleQuickChipClick(chip.breakIndex)}
+              className={cn(
+                CALC_MD3.chipButton,
+                "px-2.5 text-xs font-sans",
+                isActive
+                  ? "bg-amber-500 text-slate-950 font-bold shadow-sm"
+                  : "bg-background/70 text-muted-foreground hover:bg-background hover:text-foreground"
+              )}
+            >
+              {isVi ? chip.labelVi : chip.labelEn}
+            </button>
+          );
+        })}
+
+        {onOpenSkillGuide ? (
+          <button
+            type="button"
+            data-testid="pet-star-track-skill-guide-btn"
+            onClick={onOpenSkillGuide}
+            className={cn(
+              CALC_MD3.chipButton,
+              "px-2.5 text-xs font-sans bg-sky-500/15 text-sky-700 hover:bg-sky-500/25 dark:text-sky-300"
+            )}
+          >
+            <Info className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            <span>{isVi ? "Chi tiết mốc Skill" : "Skill milestones"}</span>
+          </button>
+        ) : null}
       </div>
     </div>
   );

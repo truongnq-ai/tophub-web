@@ -1,6 +1,6 @@
 import React from "react";
 import { fireEvent, render, screen } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { CalculatorInfoPopover } from "../src/components/calculators/calculator-info-popover";
 import {
   countMicroTextOccurrences,
@@ -57,5 +57,39 @@ describe("CalculatorInfoPopover — Shared MD3 Floating Info Popup Component", (
     expect(screen.getByTestId("test-info-dialog")).toBeDefined();
     fireEvent.click(screen.getByTestId("test-info-dialog-close"));
     expect(screen.queryByTestId("test-info-dialog")).toBeNull();
+  });
+
+  it("supports optional controlled open and onOpenChange props without breaking uncontrolled mode", () => {
+    const handleOpenChange = vi.fn();
+    const { rerender } = render(
+      <CalculatorInfoPopover
+        title="Controlled Info"
+        open={false}
+        onOpenChange={handleOpenChange}
+        triggerTestId="ctrl-trigger"
+        dialogTestId="ctrl-dialog"
+      >
+        <div>Body</div>
+      </CalculatorInfoPopover>
+    );
+
+    expect(screen.queryByTestId("ctrl-dialog")).toBeNull();
+    fireEvent.click(screen.getByTestId("ctrl-trigger"));
+    expect(handleOpenChange).toHaveBeenCalledWith(true);
+
+    rerender(
+      <CalculatorInfoPopover
+        title="Controlled Info"
+        open={true}
+        onOpenChange={handleOpenChange}
+        triggerTestId="ctrl-trigger"
+        dialogTestId="ctrl-dialog"
+      >
+        <div>Body</div>
+      </CalculatorInfoPopover>
+    );
+    expect(screen.getByTestId("ctrl-dialog")).toBeDefined();
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(handleOpenChange).toHaveBeenCalledWith(false);
   });
 });
