@@ -60,4 +60,12 @@ describe('i18n Translation Keys Parity', () => {
   it('should have matching sub-keys for Common', () => {
     expect(Object.keys(vi.Common).sort()).toEqual(Object.keys(en.Common).sort());
   });
+
+  it('should have matching Home.keepAlive sub-keys in VI and EN dictionaries', () => {
+    const viKeepAlive = (vi.Home as Record<string, unknown>).keepAlive as Record<string, unknown> | undefined;
+    const enKeepAlive = (en.Home as Record<string, unknown>).keepAlive as Record<string, unknown> | undefined;
+    expect(viKeepAlive).toBeDefined();
+    expect(enKeepAlive).toBeDefined();
+    expect(Object.keys(viKeepAlive ?? {}).sort()).toEqual(Object.keys(enKeepAlive ?? {}).sort());
+  });
 });

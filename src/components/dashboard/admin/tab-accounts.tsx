@@ -113,10 +113,11 @@ export function TabAccounts({
   const [filterPlan, setFilterPlan] = useState<"ALL" | "PRO" | "FREE">("ALL");
   const [filterServer, setFilterServer] = useState<string>("ALL");
   const [filterToken, setFilterToken] = useState<string>("ALL");
+  const [filterActivityStatus, setFilterActivityStatus] = useState<"ALL" | "ACTIVE" | "DORMANT">("ALL");
   const [localCountryFilter, setLocalCountryFilter] = useState<string>("ALL");
   const [localTierFilter, setLocalTierFilter] = useState<string>("ALL");
   const [sortBy, setSortBy] = useState<
-    "DEFAULT" | "NEWEST" | "PRO_FIRST" | "NAME" | "SERVER" | "MOST_SPENT" | "SPENT_30D"
+    "DEFAULT" | "NEWEST" | "PRO_FIRST" | "LAST_ACTIVE" | "NAME" | "SERVER" | "MOST_SPENT" | "SPENT_30D"
   >("DEFAULT");
   const [copiedUid, setCopiedUid] = useState<string | null>(null);
   const [isRefreshing, setIsRefreshing] = useState(false);
@@ -173,6 +174,7 @@ export function TabAccounts({
         country: filterCountry !== "ALL" ? filterCountry : undefined,
         spender_tier: filterSpenderTier !== "ALL" ? filterSpenderTier : undefined,
         token_status: filterToken !== "ALL" ? filterToken : undefined,
+        activity_status: filterActivityStatus !== "ALL" ? filterActivityStatus : undefined,
         sort_by: sortBy !== "DEFAULT" ? sortBy : undefined,
       });
       if (reqId !== requestIdRef.current) return;
@@ -206,6 +208,7 @@ export function TabAccounts({
     filterCountry,
     filterSpenderTier,
     filterToken,
+    filterActivityStatus,
     sortBy,
     accounts.length,
     onSummaryChange,
@@ -343,13 +346,19 @@ export function TabAccounts({
         (filterToken === "VALID" && acc.token_status === "VALID") ||
         (filterToken === "EXPIRED" && acc.token_status !== "VALID");
 
+      const effectiveActivity =
+        acc.active_plan === "PRO" ? "ACTIVE" : (acc.activity_status ?? "ACTIVE");
+      const matchesActivity =
+        filterActivityStatus === "ALL" || effectiveActivity === filterActivityStatus;
+
       return (
         matchesSearch &&
         matchesPlan &&
         matchesServer &&
         matchesCountry &&
         matchesTier &&
-        matchesToken
+        matchesToken &&
+        matchesActivity
       );
     });
 
@@ -361,6 +370,10 @@ export function TabAccounts({
         return (b.total_spent_vnd_est ?? 0) - (a.total_spent_vnd_est ?? 0);
       } else if (sortBy === "SPENT_30D") {
         return (b.spent_last_30d_vnd_est ?? 0) - (a.spent_last_30d_vnd_est ?? 0);
+      } else if (sortBy === "LAST_ACTIVE") {
+        const activeA = a.last_web_active_at ? new Date(a.last_web_active_at).getTime() : 0;
+        const activeB = b.last_web_active_at ? new Date(b.last_web_active_at).getTime() : 0;
+        if (activeA !== activeB) return activeB - activeA;
       } else if (sortBy === "PRO_FIRST") {
         if (a.active_plan === "PRO" && b.active_plan !== "PRO") return -1;
         if (a.active_plan !== "PRO" && b.active_plan === "PRO") return 1;
@@ -379,6 +392,7 @@ export function TabAccounts({
     filterCountry,
     filterSpenderTier,
     filterToken,
+    filterActivityStatus,
     sortBy,
   ]);
 
@@ -416,6 +430,21 @@ export function TabAccounts({
               <Badge variant="secondary" className="font-mono text-xs font-bold">
                 {effectiveTotalItems}/{totalAccountsInDb}
               </Badge>
+              {typeof summary?.active_keepalive_count === "number" && (
+                <Badge className="bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border-emerald-500/30 font-mono text-xs font-semibold">
+                  Active 7d: {summary.active_keepalive_count}
+                </Badge>
+              )}
+              {typeof summary?.dormant_count === "number" && (
+                <Badge className="bg-amber-500/15 text-amber-600 dark:text-amber-400 border-amber-500/30 font-mono text-xs font-semibold">
+                  Dormant: {summary.dormant_count}
+                </Badge>
+              )}
+              {typeof summary?.bot_keepalive_enforced === "boolean" && (
+                <Badge variant="outline" className="text-xs font-medium">
+                  {summary.bot_keepalive_enforced ? "Enforced" : "Soft Launch"}
+                </Badge>
+              )}
             </div>
             <CardDescription className="text-xs text-muted-foreground mt-0.5">
               Bật/tắt tự động săn code, điểm danh và theo dõi tổng nạp đa kênh của từng tài khoản.
@@ -555,17 +584,33 @@ export function TabAccounts({
               <option value="EXPIRED">Token Hết Hạn</option>
             </select>
 
+            {/* Web Keep-Alive Activity filter dropdown */}
+            <select
+              value={filterActivityStatus}
+              onChange={(e) => {
+                setFilterActivityStatus(e.target.value as "ALL" | "ACTIVE" | "DORMANT");
+                setCurrentPage(1);
+              }}
+              aria-label="Lọc theo hoạt động web"
+              className="h-9 px-2 rounded-lg bg-background border border-border/60 text-foreground text-xs focus:outline-none focus:ring-1 focus:ring-primary/30 cursor-pointer"
+            >
+              <option value="ALL">Mọi Hoạt Động Web</option>
+              <option value="ACTIVE">Hoạt động (7 ngày)</option>
+              <option value="DORMANT">Ngủ đông (Dormant)</option>
+            </select>
+
             {/* Sort Dropdown */}
             <select
               value={sortBy}
               onChange={(e) => {
-                setSortBy(e.target.value as any);
+                setSortBy(e.target.value as typeof sortBy);
                 setCurrentPage(1);
               }}
               aria-label="Sắp xếp danh sách"
               className="h-9 px-2 rounded-lg bg-background border border-border/60 text-foreground text-xs focus:outline-none focus:ring-1 focus:ring-primary/30 cursor-pointer"
             >
               <option value="NEWEST">Mới nhất</option>
+              <option value="LAST_ACTIVE">Hoạt động web gần nhất</option>
               <option value="MOST_SPENT">Nạp cao nhất</option>
               <option value="SPENT_30D">Nạp 30 ngày qua</option>
               <option value="PRO_FIRST">PRO trước</option>
@@ -616,13 +661,14 @@ export function TabAccounts({
                   <th className="px-4 py-3 text-center">Tự Săn Code</th>
                   <th className="px-4 py-3 text-center">Điểm Danh</th>
                   <th className="px-4 py-3">Bot Token</th>
+                  <th className="px-4 py-3">Hoạt Động Web</th>
                   <th className="px-4 py-3">Ngày Tạo</th>
                   <th className="px-4 py-3 text-right">Thao Tác</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-border/30 text-card-foreground">
                 {isTableLoading && paginatedAccounts.length === 0 ? (
-                  <TableSkeletonRows rows={pageSize > 10 ? 10 : pageSize} columns={9} />
+                  <TableSkeletonRows rows={pageSize > 10 ? 10 : pageSize} columns={10} />
                 ) : paginatedAccounts.length > 0 ? (
                 paginatedAccounts.map((acc) => {
                   const isPro = acc.active_plan === "PRO";
@@ -812,6 +858,43 @@ export function TabAccounts({
                         )}
                       </td>
 
+                      <td className="px-4 py-3.5">
+                        {isPro ? (
+                          <div className="space-y-0.5">
+                            <span className="inline-flex items-center rounded-md border border-emerald-500/25 bg-emerald-500/10 px-2 py-0.5 text-xs font-semibold text-emerald-600 dark:text-emerald-400">
+                              PRO 24/7
+                            </span>
+                            {acc.last_web_active_at && (
+                              <p className="text-xs text-muted-foreground font-mono">
+                                {formatLocalizedDate(acc.last_web_active_at, "vi")}
+                              </p>
+                            )}
+                          </div>
+                        ) : acc.activity_status === "DORMANT" ? (
+                          <div className="space-y-0.5">
+                            <span className="inline-flex items-center rounded-md border border-amber-500/30 bg-amber-500/10 px-2 py-0.5 text-xs font-semibold text-amber-600 dark:text-amber-400">
+                              Ngủ đông
+                            </span>
+                            {acc.last_web_active_at && (
+                              <p className="text-xs text-muted-foreground font-mono">
+                                {formatLocalizedDate(acc.last_web_active_at, "vi")}
+                              </p>
+                            )}
+                          </div>
+                        ) : (
+                          <div className="space-y-0.5">
+                            <span className="inline-flex items-center rounded-md border border-emerald-500/20 bg-emerald-500/10 px-2 py-0.5 text-xs font-semibold text-emerald-600 dark:text-emerald-400">
+                              Hoạt động
+                            </span>
+                            {acc.last_web_active_at && (
+                              <p className="text-xs text-muted-foreground font-mono">
+                                {formatLocalizedDate(acc.last_web_active_at, "vi")}
+                              </p>
+                            )}
+                          </div>
+                        )}
+                      </td>
+
                       <td className="px-4 py-3.5 text-[11px] text-muted-foreground font-mono">
                         {formatLocalizedDate(acc.created_at, "vi")}
                       </td>
@@ -866,7 +949,7 @@ export function TabAccounts({
                 })
               ) : (
                 <tr>
-                  <td colSpan={9} className="p-0">
+                  <td colSpan={10} className="p-0">
                     <AdminEmptyState
                       title="Không tìm thấy tài khoản game nào"
                       description="Không có tài khoản nào phù hợp với các tiêu chí tìm kiếm hoặc bộ lọc hiện tại."
@@ -877,6 +960,7 @@ export function TabAccounts({
                         setFilterCountry("ALL");
                         setFilterSpenderTier("ALL");
                         setFilterToken("ALL");
+                        setFilterActivityStatus("ALL");
                         setCurrentPage(1);
                       }}
                       clearLabel="Đặt lại bộ lọc"

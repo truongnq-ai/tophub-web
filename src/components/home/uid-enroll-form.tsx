@@ -24,6 +24,7 @@ import { useUidSession, type SavedAccount } from "@/hooks/use-uid-session";
 import { sanitizeReturnUrl, navigateToReturnUrl } from "@/lib/return-url";
 import { formatServerCode } from "@/lib/utils";
 import type { PlayerPreviewResponse } from "@/types/api";
+import { BotKeepAliveBanner } from "@/components/home/bot-keepalive-banner";
 
 interface UidEnrollFormProps {
   initialActiveCodes?: Array<{ code: string; status: string }>;
@@ -167,6 +168,9 @@ export function UidEnrollForm({
           {t("hero.description")}
         </p>
       </div>
+
+      {/* Guest 7-Day Keep-Alive Notice above Game UID Console */}
+      <BotKeepAliveBanner variant="guest" />
 
       {/* Main Console Input Form */}
       <div className="card-rpg p-4 sm:p-7 rounded-2xl sm:rounded-3xl space-y-5">

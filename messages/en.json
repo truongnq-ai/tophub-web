@@ -324,6 +324,27 @@
       "statusExpired": "Expired",
       "statusFailed": "Failed",
       "emptyHistory": "No redemption history yet. Click ⚡ Run Now above to scan and claim your first rewards!"
+    },
+    "keepAlive": {
+      "guestBadge": "NEW • 7-DAY BOT ENERGY",
+      "guestTitle": "Visit once every 7 days to keep your Free Bot energized",
+      "guestDesc": "Every time you visit topherohub.com (calculators, guides, or giftcodes), your Bot Energy automatically recharges to +7 days with priority morning check-in & giftcode queuing.",
+      "dashboardTitle": "7-Day Bot Energy",
+      "proExemptBadge": "PRO 24/7 — Exempt from 7-day limit",
+      "proExemptDesc": "PRO accounts get top queue priority at 09:05 and stay active 24/7 without web check-in.",
+      "softLaunchBadge": "Activity Tracking Mode",
+      "enforcedBadge": "Keep-Alive Active",
+      "rechargedBadge": "Recharged to 7 days!",
+      "wokenUpTitle": "⚡ Bot awakened & recharged to 7 days!",
+      "wokenUpDesc": "Queued {count} latest giftcodes automatically to catch up.",
+      "wokenUpWithCheckin": "Queued today's check-in and {count} latest giftcodes automatically.",
+      "daysHoursLeft": "{days}d {hours}h remaining",
+      "hoursMinutesLeft": "{hours}h {minutes}m remaining",
+      "syncingLabel": "Syncing bot energy...",
+      "expiringSoonHint": "Energy running low — simply revisit topherohub.com to auto-recharge +7 days.",
+      "dormantTitle": "Bot is resting (inactive over 7 days)",
+      "dormantDesc": "Welcome back — your bot energy automatically recharges +7 days on visit.",
+      "autoRechargeNote": "Auto-recharges +7 days whenever you visit TopHub."
     }
   },
   "Check": {

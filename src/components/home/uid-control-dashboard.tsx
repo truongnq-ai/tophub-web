@@ -33,6 +33,7 @@ import {
 } from "@/actions/players";
 import type { PlayerStatusResponse } from "@/types/api";
 import { formatServerCode } from "@/lib/utils";
+import { BotKeepAliveBanner } from "@/components/home/bot-keepalive-banner";
 
 interface UidControlDashboardProps {
   account: SavedAccount;
@@ -43,7 +44,7 @@ export function UidControlDashboard({ account, initialActiveCodes }: UidControlD
   const t = useTranslations("Home.dashboard");
   const tActiveCodes = useTranslations("Home.activeCodes");
   const format = useFormatter();
-  const { logout, saveAccount } = useUidSession();
+  const { logout, saveAccount, keepAliveStatus } = useUidSession();
 
   const [statusData, setStatusData] = useState<PlayerStatusResponse | null>(null);
   const [loading, setLoading] = useState(true);
@@ -214,6 +215,20 @@ export function UidControlDashboard({ account, initialActiveCodes }: UidControlD
         </CardHeader>
 
         <CardContent className="p-4 sm:p-6 space-y-4 pt-2">
+          {/* Adaptive 7-Day Bot Keep-Alive Energy Pin */}
+          <BotKeepAliveBanner
+            variant="dashboard"
+            activePlan={keepAliveStatus?.active_plan ?? statusData?.active_plan ?? account.active_plan ?? "FREE"}
+            activityStatus={keepAliveStatus?.activity_status ?? statusData?.activity_status ?? "ACTIVE"}
+            keepAliveExpiresAt={keepAliveStatus?.keepalive_expires_at ?? statusData?.keepalive_expires_at ?? null}
+            keepAliveDays={keepAliveStatus?.bot_keepalive_days ?? statusData?.bot_keepalive_days ?? 7}
+            enforced={keepAliveStatus?.bot_keepalive_enforced ?? statusData?.bot_keepalive_enforced ?? false}
+            recharged={keepAliveStatus?.recharged ?? false}
+            wokenUp={keepAliveStatus?.woken_up ?? false}
+            lazyRedeemQueued={keepAliveStatus?.lazy_redeem_queued ?? 0}
+            checkinQueued={keepAliveStatus?.checkin_queued ?? false}
+          />
+
           {/* Quick Action: RUN NOW BANNER (Tonal Surface on Mobile, Bordered on sm+) */}
           <div className="p-4 sm:p-5 rounded-2xl bg-gradient-to-r from-amber-500/15 via-amber-600/10 to-amber-500/15 border-0 sm:border sm:border-amber-500/30 flex flex-col sm:flex-row items-center justify-between gap-4 shadow-sm">
             <div className="space-y-1 text-center sm:text-left">

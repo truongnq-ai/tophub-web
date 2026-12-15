@@ -195,4 +195,56 @@ describe("Typed API Client", () => {
     expect(res502.success).toBe(false);
     expect(res502.error?.code).toBe("HTTP_502");
   });
+
+  it("calls POST /api/v1/players/heartbeat and passes activity_status in getAdminAccounts", async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        success: true,
+        data: {
+          uid: "2446869146316",
+          activity_status: "ACTIVE",
+          active_plan: "FREE",
+          last_web_active_at: "2026-12-16T02:00:00.000Z",
+          keepalive_expires_at: "2026-12-23T02:00:00.000Z",
+          dormant_at: null,
+          bot_keepalive_days: 7,
+          bot_keepalive_enforced: false,
+          recharged: true,
+          throttled: false,
+          woken_up: false,
+          lazy_redeem_queued: 0,
+          checkin_queued: false,
+        },
+      }),
+    } as Response);
+    global.fetch = fetchMock;
+
+    const hbFn = (apiClient as Record<string, unknown>).touchPlayerKeepAlive as
+      | ((uid: string) => Promise<unknown>)
+      | undefined;
+    expect(typeof hbFn).toBe("function");
+    await hbFn!("2446869146316");
+    expect(fetchMock).toHaveBeenCalledWith(
+      expect.stringContaining("/api/v1/players/heartbeat"),
+      expect.objectContaining({
+        method: "POST",
+        body: JSON.stringify({ uid: "2446869146316" }),
+      })
+    );
+
+    fetchMock.mockClear();
+    await apiClient.getAdminAccounts("admin-jwt", {
+      activity_status: "DORMANT",
+      sort_by: "LAST_ACTIVE",
+    } as Parameters<typeof apiClient.getAdminAccounts>[1]);
+    expect(fetchMock).toHaveBeenCalledWith(
+      expect.stringContaining("activity_status=DORMANT"),
+      expect.any(Object)
+    );
+    expect(fetchMock).toHaveBeenCalledWith(
+      expect.stringContaining("sort_by=LAST_ACTIVE"),
+      expect.any(Object)
+    );
+  });
 });

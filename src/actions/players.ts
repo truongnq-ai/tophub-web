@@ -7,6 +7,7 @@ import type {
   PlayerPreviewResponse,
   PlayerStatusResponse,
   PlayerEnrollResponse,
+  PlayerHeartbeatResponse,
   PlayerRunNowResponse,
   PlayerSettingsResponse,
 } from "@/types/api";
@@ -142,4 +143,24 @@ export async function setActiveUidCookieAction(uid: string | null): Promise<{ su
 export async function getActiveUidCookieAction(): Promise<string | null> {
   const cookieStore = cookies();
   return cookieStore.get(ACTIVE_UID_COOKIE)?.value || null;
+}
+
+/**
+ * Gửi Keep-Alive heartbeat làm mới năng lượng Bot +7 ngày cho UID
+ */
+export async function touchPlayerKeepAliveAction(
+  uid: string
+): Promise<ApiResponse<PlayerHeartbeatResponse>> {
+  const cleanUid = uid.trim();
+  if (!cleanUid || !/^\d{10,20}$/.test(cleanUid)) {
+    return {
+      success: false,
+      error: {
+        code: "VALIDATION_ERROR",
+        message: "Vui lòng nhập UID game hợp lệ (10 đến 20 chữ số)",
+      },
+    };
+  }
+
+  return apiClient.touchPlayerKeepAlive(cleanUid);
 }

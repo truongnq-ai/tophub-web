@@ -102,6 +102,7 @@ export async function getAdminAccountsAction(query?: {
   country?: string;
   spender_tier?: string;
   token_status?: string;
+  activity_status?: string;
   sort_by?: string;
 }): Promise<ApiResponse<AdminAccountsListResponse | AdminAccountItem[]>> {
   const auth = getAdminTokenOrUnauthorized<AdminAccountsListResponse | AdminAccountItem[]>();
