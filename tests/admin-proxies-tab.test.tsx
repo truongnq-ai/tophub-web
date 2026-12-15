@@ -1,6 +1,6 @@
 import React from "react";
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor, act } from "@testing-library/react";
 import { TabProxies } from "@/components/dashboard/admin/tab-proxies";
 
 const actions = vi.hoisted(() => ({
@@ -218,5 +218,69 @@ describe("TabProxies", () => {
         dry_run: false,
       })
     );
+  });
+
+  it("tự động gọi lại load() đúng 1 lần khi nowMs vượt qua cooldown_until của proxy COOLDOWN", async () => {
+    vi.useFakeTimers();
+    try {
+      const t0 = new Date("2026-12-15T12:00:00.000Z").getTime();
+      vi.setSystemTime(t0);
+      const futureExpiry = new Date(t0 + 86_400_000).toISOString();
+      const cooldownUntil = new Date(t0 + 1_500).toISOString();
+
+      actions.getAdminProxiesAction
+        .mockResolvedValueOnce({
+          success: true,
+          data: {
+            items: [
+              {
+                ...item,
+                expires_at: futureExpiry,
+                runtime_status: "COOLDOWN" as const,
+                cooldown_until: cooldownUntil,
+              },
+            ],
+            settings: { allow_direct_fallback: false, min_interval_ms: 8000 },
+            pool: { total: 1, healthy: 0, cooling: 1, disabled: 0, expired: 0 },
+          },
+        })
+        .mockResolvedValueOnce({
+          success: true,
+          data: {
+            items: [
+              {
+                ...item,
+                expires_at: futureExpiry,
+                runtime_status: "HEALTHY" as const,
+                cooldown_until: null,
+              },
+            ],
+            settings: { allow_direct_fallback: false, min_interval_ms: 8000 },
+            pool: { total: 1, healthy: 1, cooling: 0, disabled: 0, expired: 0 },
+          },
+        });
+
+      render(<TabProxies />);
+      await act(async () => {
+        await Promise.resolve();
+      });
+
+      expect(screen.getByText("COOLDOWN")).toBeDefined();
+      expect(actions.getAdminProxiesAction).toHaveBeenCalledTimes(1);
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(2_100);
+      });
+
+      expect(actions.getAdminProxiesAction).toHaveBeenCalledTimes(2);
+      expect(screen.getByText("HEALTHY")).toBeDefined();
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(3_000);
+      });
+      expect(actions.getAdminProxiesAction).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

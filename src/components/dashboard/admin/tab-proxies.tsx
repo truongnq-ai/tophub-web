@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   Network,
   Plus,
@@ -124,6 +124,8 @@ export function TabProxies({ onSummaryChange }: TabProxiesProps = {}) {
   const [replayDone, setReplayDone] =
     useState<AdminRecoveryReplayResult | null>(null);
   const [isReplaying, setIsReplaying] = useState(false);
+  const isRefreshingCooldownRef = useRef(false);
+  const triggeredCooldownKeysRef = useRef<Set<string>>(new Set());
 
   useEffect(() => {
     const timer = setInterval(() => {
@@ -135,23 +137,61 @@ export function TabProxies({ onSummaryChange }: TabProxiesProps = {}) {
   const load = useCallback(async () => {
     setLoading(true);
     setError(null);
-    const res = await getAdminProxiesAction();
-    if (res?.success && res.data) {
-      setData(res.data);
-      setIntervalInput(String(res.data.settings.min_interval_ms));
-      onSummaryChange?.({
-        healthy: res.data.pool.healthy,
-        total: res.data.pool.total,
-      });
-    } else {
-      setError(res?.error?.message || "Không thể tải danh sách proxy.");
+    try {
+      const res = await getAdminProxiesAction();
+      if (res?.success && res.data) {
+        setData(res.data);
+        setIntervalInput(String(res.data.settings.min_interval_ms));
+        onSummaryChange?.({
+          healthy: res.data.pool.healthy,
+          total: res.data.pool.total,
+        });
+      } else {
+        setError(res?.error?.message || "Không thể tải danh sách proxy.");
+      }
+    } catch {
+      setError("Không thể tải danh sách proxy.");
+    } finally {
+      setLoading(false);
     }
-    setLoading(false);
   }, [onSummaryChange]);
 
   useEffect(() => {
     void load();
   }, [load]);
+
+  useEffect(() => {
+    const items = data?.items ?? [];
+    const activeCooldownKeys = new Set(
+      items
+        .filter((p) => p.runtime_status === "COOLDOWN" && p.cooldown_until)
+        .map((p) => `${p.id}:${p.cooldown_until}`),
+    );
+    for (const key of triggeredCooldownKeysRef.current) {
+      if (!activeCooldownKeys.has(key)) {
+        triggeredCooldownKeysRef.current.delete(key);
+      }
+    }
+
+    if (isRefreshingCooldownRef.current) return;
+
+    const expiredCooldownProxy = items.find((p) => {
+      if (p.runtime_status !== "COOLDOWN" || !p.cooldown_until) return false;
+      const expiryMs = new Date(p.cooldown_until).getTime();
+      if (Number.isNaN(expiryMs) || nowMs < expiryMs) return false;
+      return !triggeredCooldownKeysRef.current.has(`${p.id}:${p.cooldown_until}`);
+    });
+
+    if (!expiredCooldownProxy || !expiredCooldownProxy.cooldown_until) return;
+
+    triggeredCooldownKeysRef.current.add(
+      `${expiredCooldownProxy.id}:${expiredCooldownProxy.cooldown_until}`,
+    );
+    isRefreshingCooldownRef.current = true;
+    void load().finally(() => {
+      isRefreshingCooldownRef.current = false;
+    });
+  }, [nowMs, data, load]);
 
   const toggle = async (p: AdminProxyItem) => {
     const r = await updateAdminProxyAction(p.id, { enabled: !p.enabled });
