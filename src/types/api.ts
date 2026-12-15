@@ -67,11 +67,35 @@ export interface CheckoutResponse {
   months: number;
 }
 
+export interface SlotQuotaSummary {
+  enforced: boolean;
+  slots_used: number;
+  max_slots: number;
+  grandfathered_count: number;
+  is_limit_reached: boolean;
+  ip_enrolls_7d: number;
+  max_ip_enrolls_7d: number;
+  cooldown_active: boolean;
+  cooldown_ends_at: string | null;
+  swap_cooldown_days: number;
+}
+
+export interface PlayerReleaseSlotResponse {
+  uid: string;
+  slot_active: boolean;
+  auto_redeem: boolean;
+  auto_checkin: boolean;
+  slot_released_at: string;
+  cooldown_ends_at: string;
+  swap_cooldown_days: number;
+}
+
 export interface PlayerPreviewResponse {
   uid: string;
   nickname: string;
   server_id: string;
   is_enrolled?: boolean;
+  slot_quota?: SlotQuotaSummary;
 }
 
 export interface PlayerHeartbeatResponse {
@@ -97,6 +121,8 @@ export interface PlayerEnrollResponse {
   is_enrolled: boolean;
   auto_redeem: boolean;
   auto_checkin: boolean;
+  slot_active?: boolean;
+  slot_quota?: SlotQuotaSummary;
   activity_status?: "ACTIVE" | "DORMANT";
   last_web_active_at?: string | null;
   keepalive_expires_at?: string | null;
@@ -115,6 +141,7 @@ export interface PlayerSettingsResponse {
   uid: string;
   auto_redeem: boolean;
   auto_checkin: boolean;
+  slot_active?: boolean;
 }
 
 export interface PlayerStatusResponse {
@@ -125,6 +152,8 @@ export interface PlayerStatusResponse {
   ends_at: string | null;
   auto_redeem: boolean;
   auto_checkin: boolean;
+  slot_active?: boolean;
+  slot_released_at?: string | null;
   token_status: string;
   activity_status?: "ACTIVE" | "DORMANT";
   last_web_active_at?: string | null;

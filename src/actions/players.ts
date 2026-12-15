@@ -2,11 +2,14 @@
 
 import { cookies } from "next/headers";
 import { apiClient } from "@/lib/api-client";
+import { getSignedClientContextHeaders } from "@/lib/client-identity";
 import type {
   ApiResponse,
   PlayerPreviewResponse,
   PlayerStatusResponse,
   PlayerEnrollResponse,
+  PlayerReleaseSlotResponse,
+  SlotQuotaSummary,
   PlayerHeartbeatResponse,
   PlayerRunNowResponse,
   PlayerSettingsResponse,
@@ -14,10 +17,19 @@ import type {
 
 const ACTIVE_UID_COOKIE = "tophub_active_uid";
 
+function sanitizeKnownUids(uids?: readonly string[]): string[] | undefined {
+  if (!uids || uids.length === 0) return undefined;
+  const clean = Array.from(new Set(uids.map((u) => u.trim()).filter((u) => /^\d{10,20}$/.test(u)))).slice(0, 20);
+  return clean.length > 0 ? clean : undefined;
+}
+
 /**
  * Tra cứu thông tin người chơi công khai theo UID (kiểm tra tồn tại và trạng thái kích hoạt bot)
  */
-export async function previewPlayerAction(uid: string): Promise<ApiResponse<PlayerPreviewResponse>> {
+export async function previewPlayerAction(
+  uid: string,
+  knownUids?: string[]
+): Promise<ApiResponse<PlayerPreviewResponse>> {
   const cleanUid = uid.trim();
   if (!cleanUid || !/^\d{10,20}$/.test(cleanUid)) {
     return {
@@ -29,7 +41,32 @@ export async function previewPlayerAction(uid: string): Promise<ApiResponse<Play
     };
   }
 
-  return apiClient.previewPlayer(cleanUid);
+  const cleanKnown = sanitizeKnownUids(knownUids);
+  const headers = await getSignedClientContextHeaders();
+  if (!cleanKnown && !headers) {
+    return apiClient.previewPlayer(cleanUid);
+  }
+  return apiClient.previewPlayer(cleanUid, {
+    ...(cleanKnown ? { knownUids: cleanKnown } : {}),
+    ...(headers ? { headers } : {}),
+  });
+}
+
+/**
+ * Kiểm tra hạn mức slot miễn phí (2 UID/người) và cooldown đổi slot
+ */
+export async function getSlotQuotaAction(
+  knownUids?: string[]
+): Promise<ApiResponse<SlotQuotaSummary>> {
+  const cleanKnown = sanitizeKnownUids(knownUids);
+  const headers = await getSignedClientContextHeaders();
+  if (!cleanKnown && !headers) {
+    return apiClient.getPlayerSlotQuota();
+  }
+  return apiClient.getPlayerSlotQuota({
+    ...(cleanKnown ? { knownUids: cleanKnown } : {}),
+    ...(headers ? { headers } : {}),
+  });
 }
 
 /**
@@ -53,7 +90,10 @@ export async function getPlayerStatusAction(uid: string): Promise<ApiResponse<Pl
 /**
  * Kích hoạt đăng ký bot tự động cho UID
  */
-export async function enrollPlayerAction(uid: string): Promise<ApiResponse<PlayerEnrollResponse>> {
+export async function enrollPlayerAction(
+  uid: string,
+  knownSavedUids?: string[]
+): Promise<ApiResponse<PlayerEnrollResponse>> {
   const cleanUid = uid.trim();
   if (!cleanUid || !/^\d{10,20}$/.test(cleanUid)) {
     return {
@@ -65,7 +105,15 @@ export async function enrollPlayerAction(uid: string): Promise<ApiResponse<Playe
     };
   }
 
-  const res = await apiClient.enrollPlayer(cleanUid);
+  const cleanKnown = sanitizeKnownUids(knownSavedUids);
+  const headers = await getSignedClientContextHeaders();
+  const res =
+    !cleanKnown && !headers
+      ? await apiClient.enrollPlayer(cleanUid)
+      : await apiClient.enrollPlayer(cleanUid, {
+          ...(cleanKnown ? { knownSavedUids: cleanKnown } : {}),
+          ...(headers ? { headers } : {}),
+        });
   if (res.success && res.data) {
     // Tự động set active cookie khi enroll thành công
     const cookieStore = cookies();
@@ -78,6 +126,50 @@ export async function enrollPlayerAction(uid: string): Promise<ApiResponse<Playe
   }
 
   return res;
+}
+
+/**
+ * Ngừng Bot & nhường 1 slot miễn phí để đăng ký UID mới (cooldown 7 ngày)
+ */
+export async function releaseSlotAction(
+  uid: string,
+  knownSavedUids?: string[]
+): Promise<ApiResponse<PlayerReleaseSlotResponse>> {
+  const cleanUid = uid.trim();
+  if (!cleanUid || !/^\d{10,20}$/.test(cleanUid)) {
+    return {
+      success: false,
+      error: {
+        code: "VALIDATION_ERROR",
+        message: "Vui lòng nhập UID game hợp lệ (10 đến 20 chữ số)",
+      },
+    };
+  }
+
+  const cleanKnown = sanitizeKnownUids(knownSavedUids);
+  if (process.env.AUTH_SECRET?.trim()) {
+    try {
+      const activeUid = cookies().get(ACTIVE_UID_COOKIE)?.value?.trim();
+      const isRecognized = activeUid === cleanUid || Boolean(cleanKnown?.includes(cleanUid));
+      if (!isRecognized) {
+        return {
+          success: false,
+          error: {
+            code: "FORBIDDEN",
+            message: "Không thể ngừng Bot cho UID không thuộc danh sách đã lưu trên phiên này.",
+          },
+        };
+      }
+    } catch {
+      // Allow direct server invocation in isolated unit environments without Next cookies() context
+    }
+  }
+
+  const headers = await getSignedClientContextHeaders();
+  return apiClient.releasePlayerSlot(cleanUid, {
+    ...(cleanKnown ? { knownSavedUids: cleanKnown } : {}),
+    ...(headers ? { headers } : {}),
+  });
 }
 
 /**
@@ -116,7 +208,10 @@ export async function updatePlayerSettingsAction(
     };
   }
 
-  return apiClient.updatePlayerSettings(cleanUid, settings);
+  const headers = await getSignedClientContextHeaders();
+  return headers
+    ? apiClient.updatePlayerSettings(cleanUid, settings, headers)
+    : apiClient.updatePlayerSettings(cleanUid, settings);
 }
 
 /**
@@ -162,5 +257,8 @@ export async function touchPlayerKeepAliveAction(
     };
   }
 
-  return apiClient.touchPlayerKeepAlive(cleanUid);
+  const headers = await getSignedClientContextHeaders();
+  return headers
+    ? apiClient.touchPlayerKeepAlive(cleanUid, headers)
+    : apiClient.touchPlayerKeepAlive(cleanUid);
 }

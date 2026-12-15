@@ -6,6 +6,7 @@ import {
   Search,
   Loader2,
   AlertCircle,
+  AlertTriangle,
   Rocket,
   UserPlus,
   Trash2,
@@ -13,17 +14,33 @@ import {
   Copy,
   Check,
   ChevronDown,
+  PauseCircle,
+  ShieldCheck,
 } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
-import { previewPlayerAction, enrollPlayerAction } from "@/actions/players";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+import {
+  previewPlayerAction,
+  enrollPlayerAction,
+  releaseSlotAction,
+} from "@/actions/players";
 import { useUidSession, type SavedAccount } from "@/hooks/use-uid-session";
 import { sanitizeReturnUrl, navigateToReturnUrl } from "@/lib/return-url";
 import { formatServerCode } from "@/lib/utils";
-import type { PlayerPreviewResponse } from "@/types/api";
+import type { PlayerPreviewResponse, SlotQuotaSummary } from "@/types/api";
 import { BotKeepAliveBanner } from "@/components/home/bot-keepalive-banner";
 
 interface UidEnrollFormProps {
@@ -38,17 +55,36 @@ export function UidEnrollForm({
   onReturnUrlRedirect,
 }: UidEnrollFormProps) {
   const t = useTranslations("Home");
-  const { savedAccounts, selectAccount, saveAccount, removeSavedAccount } = useUidSession();
+  const tCommon = useTranslations("Common");
+  const { savedAccounts, selectAccount, saveAccount, removeSavedAccount, markSlotReleased } = useUidSession();
 
   const [uidInput, setUidInput] = useState("");
   const [checking, setChecking] = useState(false);
   const [enrolling, setEnrolling] = useState(false);
   const [previewData, setPreviewData] = useState<PlayerPreviewResponse | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [serverQuota, setServerQuota] = useState<SlotQuotaSummary | null>(null);
+  const [limitReachedError, setLimitReachedError] = useState(false);
+  const [ipLimitError, setIpLimitError] = useState(false);
+  const [releaseTarget, setReleaseTarget] = useState<SavedAccount | null>(null);
+  const [releasing, setReleasing] = useState(false);
+  const [releaseFeedback, setReleaseFeedback] = useState<{ type: "success" | "error"; text: string } | null>(null);
   const [copiedCode, setCopiedCode] = useState<string | null>(null);
   const [resolvedReturnUrl, setResolvedReturnUrl] = useState<string | null>(() =>
     sanitizeReturnUrl(returnUrl)
   );
+
+  const activeSavedUids = savedAccounts
+    .filter((a) => a.slot_active !== false)
+    .map((a) => a.uid);
+  const localFreeSlotsUsed = savedAccounts.filter(
+    (a) => a.slot_active !== false && a.active_plan !== "PRO"
+  ).length;
+  const slotsUsed = serverQuota?.slots_used ?? localFreeSlotsUsed;
+  const maxSlots = serverQuota?.max_slots ?? 2;
+  const swapCooldownDays = serverQuota?.swap_cooldown_days ?? 7;
+  const isAtOrOverQuota = slotsUsed >= maxSlots;
+  const isNewUidLimitBlocked = Boolean(serverQuota?.is_limit_reached) || limitReachedError;
 
   React.useEffect(() => {
     if (returnUrl !== undefined) {
@@ -93,9 +129,17 @@ export function UidEnrollForm({
     try {
       setChecking(true);
       setErrorMsg(null);
-      const res = await previewPlayerAction(clean);
+      setLimitReachedError(false);
+      setIpLimitError(false);
+      const res =
+        activeSavedUids.length > 0
+          ? await previewPlayerAction(clean, activeSavedUids)
+          : await previewPlayerAction(clean);
       if (res.success && res.data) {
         setPreviewData(res.data);
+        if (res.data.slot_quota) {
+          setServerQuota(res.data.slot_quota);
+        }
       } else {
         setPreviewData(null);
         setErrorMsg(
@@ -128,16 +172,29 @@ export function UidEnrollForm({
       try {
         setEnrolling(true);
         setErrorMsg(null);
-        const res = await enrollPlayerAction(previewData.uid);
+        setLimitReachedError(false);
+        setIpLimitError(false);
+        const res =
+          activeSavedUids.length > 0
+            ? await enrollPlayerAction(previewData.uid, activeSavedUids)
+            : await enrollPlayerAction(previewData.uid);
         if (res.success && res.data) {
+          if (res.data.slot_quota) {
+            setServerQuota(res.data.slot_quota);
+          }
           const account: SavedAccount = {
             uid: res.data.uid,
             nickname: res.data.nickname,
             server_id: res.data.server_id,
             added_at: Date.now(),
+            slot_active: res.data.slot_active ?? true,
           };
           await saveAccount(account);
           triggerReturnRedirectIfNeeded();
+        } else if (res.error?.code === "FREE_UID_LIMIT_REACHED") {
+          setLimitReachedError(true);
+        } else if (res.error?.code === "IP_ENROLL_LIMIT_REACHED") {
+          setIpLimitError(true);
         } else {
           setErrorMsg(res.error?.message || t("form.enrollFailed"));
         }
@@ -146,6 +203,55 @@ export function UidEnrollForm({
       } finally {
         setEnrolling(false);
       }
+    }
+  };
+
+  const handleConfirmReleaseSlot = async () => {
+    if (!releaseTarget || releasing) return;
+    try {
+      setReleasing(true);
+      setReleaseFeedback(null);
+      const res = await releaseSlotAction(
+        releaseTarget.uid,
+        savedAccounts.map((a) => a.uid)
+      );
+      if (res.success) {
+        await markSlotReleased?.(releaseTarget.uid);
+        setLimitReachedError(false);
+        setServerQuota((prev) =>
+          prev
+            ? {
+                ...prev,
+                slots_used: Math.max(0, prev.slots_used - 1),
+                is_limit_reached: prev.enforced && Math.max(0, prev.slots_used - 1) >= prev.max_slots,
+                cooldown_active: true,
+                cooldown_ends_at: res.data?.cooldown_ends_at ?? null,
+              }
+            : null
+        );
+        setReleaseFeedback({
+          type: "success",
+          text: t("antiClone.releaseSuccess", { nickname: releaseTarget.nickname }),
+        });
+        setReleaseTarget(null);
+      } else {
+        setReleaseFeedback({
+          type: "error",
+          text:
+            res.error?.code === "SLOT_SWAP_COOLDOWN"
+              ? t("antiClone.releaseCooldownError", { days: swapCooldownDays })
+              : res.error?.message || t("form.enrollFailed"),
+        });
+        setReleaseTarget(null);
+      }
+    } catch {
+      setReleaseFeedback({
+        type: "error",
+        text: t("form.enrollNetworkError"),
+      });
+      setReleaseTarget(null);
+    } finally {
+      setReleasing(false);
     }
   };
 
@@ -190,6 +296,8 @@ export function UidEnrollForm({
                   setUidInput(e.target.value.replace(/\D/g, ""));
                   setPreviewData(null);
                   setErrorMsg(null);
+                  setLimitReachedError(false);
+                  setIpLimitError(false);
                 }}
                 className="pl-10 h-12 rounded-xl bg-background/80 font-mono text-base tracking-wider placeholder:font-sans placeholder:tracking-normal placeholder:font-normal border-input focus-visible:ring-amber-500/30 focus-visible:border-amber-500"
                 maxLength={20}
@@ -207,6 +315,61 @@ export function UidEnrollForm({
             </Button>
           </div>
         </form>
+
+        {/* Transparent Free 2-UID Slot Status Bar */}
+        <div
+          data-testid="free-slot-status-bar"
+          className={`flex items-start gap-2.5 rounded-xl px-3.5 py-2.5 text-xs leading-relaxed border ${
+            isAtOrOverQuota
+              ? "bg-amber-500/10 border-amber-500/30 text-amber-800 dark:text-amber-300"
+              : "bg-muted/40 border-border/60 text-muted-foreground"
+          }`}
+        >
+          <ShieldCheck className={`h-4 w-4 shrink-0 mt-0.5 ${isAtOrOverQuota ? "text-amber-500" : "text-emerald-500"}`} />
+          <span>
+            {isAtOrOverQuota
+              ? t("antiClone.slotCounterFull", { used: slotsUsed, max: maxSlots })
+              : t("antiClone.slotCounterNormal", { used: slotsUsed, max: maxSlots })}
+          </span>
+        </div>
+
+        {/* Friendly Amber Limit Box (shown when 3rd brand-new UID is blocked) */}
+        {((previewData && !previewData.is_enrolled && isNewUidLimitBlocked) || limitReachedError) && (
+          <div
+            data-testid="anti-clone-limit-banner"
+            className="p-4 rounded-xl bg-amber-500/10 border border-amber-500/40 text-amber-900 dark:text-amber-200 space-y-1.5 text-sm animate-in fade-in-50"
+          >
+            <div className="flex items-center gap-2 font-heading font-bold text-amber-700 dark:text-amber-300">
+              <AlertTriangle className="h-4 w-4 shrink-0" />
+              <span>{t("antiClone.limitReachedTitle")}</span>
+            </div>
+            <p className="text-xs sm:text-sm leading-relaxed text-amber-800/90 dark:text-amber-200/90">
+              {t("antiClone.limitReachedDesc", { days: swapCooldownDays })}
+            </p>
+          </div>
+        )}
+
+        {/* IP 7d soft cap warning */}
+        {ipLimitError && (
+          <div className="p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/40 text-amber-800 dark:text-amber-300 flex items-center gap-2.5 text-sm animate-in fade-in-50">
+            <AlertTriangle className="h-4 w-4 shrink-0" />
+            <span>{t("antiClone.ipLimitReachedDesc")}</span>
+          </div>
+        )}
+
+        {/* Release slot feedback */}
+        {releaseFeedback && (
+          <div
+            className={`p-3.5 rounded-xl flex items-center gap-2.5 text-sm animate-in fade-in-50 ${
+              releaseFeedback.type === "success"
+                ? "bg-emerald-500/10 border border-emerald-500/30 text-emerald-700 dark:text-emerald-300"
+                : "bg-amber-500/10 border border-amber-500/40 text-amber-800 dark:text-amber-300"
+            }`}
+          >
+            <AlertCircle className="h-4 w-4 shrink-0" />
+            <span>{releaseFeedback.text}</span>
+          </div>
+        )}
 
         {/* Error Feedback */}
         {errorMsg && (
@@ -247,30 +410,32 @@ export function UidEnrollForm({
                 </div>
               </div>
 
-              {/* Action Button */}
-              <Button
-                onClick={handleProceed}
-                loading={enrolling}
-                loadingText={t("form.enrolling")}
-                disabled={enrolling}
-                className={`h-11 px-6 rounded-xl font-bold min-h-[44px] shrink-0 text-white ${
-                  previewData.is_enrolled
-                    ? "btn-tactile-emerald"
-                    : "btn-tactile-gold"
-                }`}
-              >
-                {previewData.is_enrolled ? (
-                  <>
-                    <Rocket className="h-4 w-4 mr-2" />
-                    <span>{t("form.manageBtn")}</span>
-                  </>
-                ) : (
-                  <>
-                    <UserPlus className="h-4 w-4 mr-2" />
-                    <span>{t("form.enrollBtn")}</span>
-                  </>
-                )}
-              </Button>
+              {/* Action Button (hidden/disabled for new UID when 2-UID limit blocked) */}
+              {previewData.is_enrolled || !isNewUidLimitBlocked ? (
+                <Button
+                  onClick={handleProceed}
+                  loading={enrolling}
+                  loadingText={t("form.enrolling")}
+                  disabled={enrolling}
+                  className={`h-11 px-6 rounded-xl font-bold min-h-[44px] shrink-0 text-white ${
+                    previewData.is_enrolled
+                      ? "btn-tactile-emerald"
+                      : "btn-tactile-gold"
+                  }`}
+                >
+                  {previewData.is_enrolled ? (
+                    <>
+                      <Rocket className="h-4 w-4 mr-2" />
+                      <span>{t("form.manageBtn")}</span>
+                    </>
+                  ) : (
+                    <>
+                      <UserPlus className="h-4 w-4 mr-2" />
+                      <span>{t("form.enrollBtn")}</span>
+                    </>
+                  )}
+                </Button>
+              ) : null}
             </div>
           </div>
         )}
@@ -285,49 +450,124 @@ export function UidEnrollForm({
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            {savedAccounts.map((account) => (
-              <Card
-                key={account.uid}
-                className="border border-border/80 bg-card/70 hover:bg-card hover:border-amber-500/40 transition-all rounded-2xl p-3.5 flex items-center justify-between gap-3 shadow-sm"
-              >
-                <div
-                  onClick={() => handleSelectSavedAccount(account)}
-                  className="flex items-center gap-3 cursor-pointer overflow-hidden flex-1 min-h-[44px]"
+            {savedAccounts.map((account) => {
+              const isPaused = account.slot_active === false;
+              const isPro = account.active_plan === "PRO";
+              return (
+                <Card
+                  key={account.uid}
+                  className="border border-border/80 bg-card/70 hover:bg-card hover:border-amber-500/40 transition-all rounded-2xl p-3.5 flex flex-col gap-3 shadow-sm"
                 >
-                  <div className="h-10 w-10 rounded-xl bg-amber-500/15 border border-amber-500/30 text-amber-500 flex items-center justify-center font-bold text-sm shrink-0">
-                    {account.nickname ? account.nickname.charAt(0).toUpperCase() : "U"}
-                  </div>
-                  <div className="overflow-hidden">
-                    <p className="text-sm font-bold text-foreground truncate">{account.nickname}</p>
-                    <p className="text-xs text-muted-foreground font-mono truncate">
-                      {formatServerCode(account.server_id)} • UID: {account.uid}
-                    </p>
-                  </div>
-                </div>
+                  <div className="flex items-center justify-between gap-3">
+                    <div
+                      onClick={() => handleSelectSavedAccount(account)}
+                      className="flex items-center gap-3 cursor-pointer overflow-hidden flex-1 min-h-[44px]"
+                    >
+                      <div className="h-10 w-10 rounded-xl bg-amber-500/15 border border-amber-500/30 text-amber-500 flex items-center justify-center font-bold text-sm shrink-0">
+                        {account.nickname ? account.nickname.charAt(0).toUpperCase() : "U"}
+                      </div>
+                      <div className="overflow-hidden">
+                        <div className="flex items-center gap-2">
+                          <p className="text-sm font-bold text-foreground truncate">{account.nickname}</p>
+                          {isPaused && (
+                            <Badge variant="outline" className="text-xs font-medium text-muted-foreground shrink-0">
+                              {t("antiClone.releasedBadge")}
+                            </Badge>
+                          )}
+                        </div>
+                        <p className="text-xs text-muted-foreground font-mono truncate">
+                          {formatServerCode(account.server_id)} • UID: {account.uid}
+                        </p>
+                      </div>
+                    </div>
 
-                <div className="flex items-center gap-1.5 shrink-0">
-                  <Button
-                    size="sm"
-                    onClick={() => handleSelectSavedAccount(account)}
-                    className="h-11 min-h-[44px] px-3.5 rounded-xl text-xs font-bold bg-amber-500/20 hover:bg-amber-500 text-amber-600 dark:text-amber-400 hover:text-slate-950 transition-colors"
-                  >
-                    {t("savedAccounts.manageBtn")}
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    onClick={() => removeSavedAccount(account.uid)}
-                    title={t("savedAccounts.removeTitle")}
-                    className="h-11 w-11 min-h-[44px] min-w-[44px] text-muted-foreground hover:text-destructive hover:bg-destructive/10 rounded-xl"
-                  >
-                    <Trash2 className="h-4 w-4" />
-                  </Button>
-                </div>
-              </Card>
-            ))}
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <Button
+                        size="sm"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          void handleSelectSavedAccount(account);
+                        }}
+                        className="h-11 min-h-[44px] px-3.5 rounded-xl text-xs font-bold bg-amber-500/20 hover:bg-amber-500 text-amber-600 dark:text-amber-400 hover:text-slate-950 transition-colors"
+                      >
+                        {t("savedAccounts.manageBtn")}
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          void removeSavedAccount(account.uid);
+                        }}
+                        title={t("savedAccounts.removeTitle")}
+                        className="h-11 w-11 min-h-[44px] min-w-[44px] text-muted-foreground hover:text-destructive hover:bg-destructive/10 rounded-xl"
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </Button>
+                    </div>
+                  </div>
+
+                  {!isPaused && !isPro && (
+                    <div className="flex items-center justify-end border-t border-border/50 pt-2">
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setReleaseTarget(account);
+                        }}
+                        className="h-11 min-h-[44px] px-3 rounded-xl text-xs font-medium text-muted-foreground hover:text-amber-600 dark:hover:text-amber-400 hover:bg-amber-500/10"
+                      >
+                        <PauseCircle className="h-4 w-4 mr-1.5" />
+                        <span>{t("antiClone.releaseBtn")}</span>
+                      </Button>
+                    </div>
+                  )}
+                </Card>
+              );
+            })}
           </div>
         </div>
       )}
+
+      {/* Release Slot 7-Day Cooldown Confirmation Modal */}
+      <AlertDialog
+        open={Boolean(releaseTarget)}
+        onOpenChange={(open) => {
+          if (!open && !releasing) setReleaseTarget(null);
+        }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>{t("antiClone.releaseConfirmTitle")}</AlertDialogTitle>
+            <AlertDialogDescription>
+              {releaseTarget
+                ? t("antiClone.releaseConfirmDesc", {
+                    nickname: releaseTarget.nickname,
+                    days: swapCooldownDays,
+                  })
+                : ""}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel className="min-h-[44px]" disabled={releasing}>
+              {tCommon("cancel")}
+            </AlertDialogCancel>
+            <AlertDialogAction
+              onClick={(e) => {
+                e.preventDefault();
+                void handleConfirmReleaseSlot();
+              }}
+              disabled={releasing}
+              className="min-h-[44px] bg-amber-600 hover:bg-amber-700 text-white"
+            >
+              {releasing ? <Loader2 className="h-4 w-4 animate-spin mr-1.5" /> : null}
+              <span>{t("antiClone.releaseConfirmBtn")}</span>
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       {/* Active Giftcodes Badges */}
       <section className="pt-4 border-t border-border/70 space-y-3">
