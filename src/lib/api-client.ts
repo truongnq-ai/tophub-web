@@ -8,6 +8,7 @@ import type {
   PlayerPreviewResponse,
   PlayerStatusResponse,
   PlayerEnrollResponse,
+  PlayerHeartbeatResponse,
   PlayerRunNowResponse,
   PlayerSettingsResponse,
   AdminLoginResponse,
@@ -138,6 +139,13 @@ export const apiClient = {
       body: JSON.stringify({ uid, ...settings }),
     }),
 
+  touchPlayerKeepAlive: (uid: string) =>
+    apiFetch<PlayerHeartbeatResponse>("/api/v1/players/heartbeat", {
+      method: "POST",
+      body: JSON.stringify({ uid }),
+      cache: "no-store",
+    }),
+
   createPublicCheckout: (uid: string, planPriceId: string) =>
     apiFetch<CheckoutResponse>("/api/v1/billing/checkout", {
       method: "POST",
@@ -162,6 +170,7 @@ export const apiClient = {
       country?: string;
       spender_tier?: string;
       token_status?: string;
+      activity_status?: string;
       sort_by?: string;
     }
   ) => {
@@ -174,6 +183,7 @@ export const apiClient = {
     if (query?.country) params.set("country", query.country);
     if (query?.spender_tier) params.set("spender_tier", query.spender_tier);
     if (query?.token_status) params.set("token_status", query.token_status);
+    if (query?.activity_status) params.set("activity_status", query.activity_status);
     if (query?.sort_by) params.set("sort_by", query.sort_by);
     const qs = params.toString() ? `?${params.toString()}` : "";
     return apiFetch<AdminAccountsListResponse | AdminAccountItem[]>(

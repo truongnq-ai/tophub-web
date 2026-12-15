@@ -74,6 +74,22 @@ export interface PlayerPreviewResponse {
   is_enrolled?: boolean;
 }
 
+export interface PlayerHeartbeatResponse {
+  uid: string;
+  activity_status: "ACTIVE" | "DORMANT";
+  active_plan: "FREE" | "PRO" | string;
+  last_web_active_at: string;
+  keepalive_expires_at: string;
+  dormant_at: string | null;
+  bot_keepalive_days: number;
+  bot_keepalive_enforced: boolean;
+  recharged: boolean;
+  throttled: boolean;
+  woken_up: boolean;
+  lazy_redeem_queued: number;
+  checkin_queued: boolean;
+}
+
 export interface PlayerEnrollResponse {
   uid: string;
   nickname: string;
@@ -81,6 +97,10 @@ export interface PlayerEnrollResponse {
   is_enrolled: boolean;
   auto_redeem: boolean;
   auto_checkin: boolean;
+  activity_status?: "ACTIVE" | "DORMANT";
+  last_web_active_at?: string | null;
+  keepalive_expires_at?: string | null;
+  keep_alive?: PlayerHeartbeatResponse;
   message?: string;
 }
 
@@ -106,6 +126,12 @@ export interface PlayerStatusResponse {
   auto_redeem: boolean;
   auto_checkin: boolean;
   token_status: string;
+  activity_status?: "ACTIVE" | "DORMANT";
+  last_web_active_at?: string | null;
+  keepalive_expires_at?: string | null;
+  dormant_at?: string | null;
+  bot_keepalive_days?: number;
+  bot_keepalive_enforced?: boolean;
   recent_redemptions: Array<{
     code: string;
     status: "SUCCESS" | "ALREADY_REDEEMED" | "EXPIRED" | "INELIGIBLE" | "FAILED" | string;
@@ -129,6 +155,10 @@ export interface AdminAccountItem {
   auto_redeem: boolean;
   auto_checkin: boolean;
   token_status: string;
+  activity_status?: "ACTIVE" | "DORMANT";
+  last_web_active_at?: string | null;
+  keepalive_expires_at?: string | null;
+  dormant_at?: string | null;
   total_spent_vnd_est?: number;
   funtap_spent_vnd?: number;
   store_spent_pts?: number;
@@ -309,6 +339,9 @@ export interface AdminAccountsSummary {
   active_bots_count: number;
   servers: string[];
   countries?: string[];
+  active_keepalive_count?: number;
+  dormant_count?: number;
+  bot_keepalive_enforced?: boolean;
 }
 
 export interface AdminGiftcodesSummary {

@@ -1,7 +1,12 @@
 "use client";
 
 import React, { createContext, useContext, useEffect, useState, useCallback } from "react";
-import { setActiveUidCookieAction, getActiveUidCookieAction } from "@/actions/players";
+import {
+  setActiveUidCookieAction,
+  getActiveUidCookieAction,
+  touchPlayerKeepAliveAction,
+} from "@/actions/players";
+import type { PlayerHeartbeatResponse } from "@/types/api";
 
 export interface SavedAccount {
   uid: string;
@@ -15,6 +20,7 @@ interface UidSessionContextType {
   activeAccount: SavedAccount | null;
   savedAccounts: SavedAccount[];
   isLoaded: boolean;
+  keepAliveStatus: PlayerHeartbeatResponse | null;
   selectAccount: (account: SavedAccount) => Promise<void>;
   saveAccount: (account: SavedAccount) => Promise<void>;
   removeSavedAccount: (uid: string) => Promise<void>;
@@ -22,11 +28,15 @@ interface UidSessionContextType {
 }
 
 const STORAGE_KEY = "tophub_saved_accounts";
+const KEEPALIVE_PING_PREFIX = "tophub_keepalive_last_ping:";
+const KEEPALIVE_SNAPSHOT_PREFIX = "tophub_keepalive_snapshot:";
+const KEEPALIVE_DEBOUNCE_MS = 3_600_000;
 
 const UidSessionContext = createContext<UidSessionContextType>({
   activeAccount: null,
   savedAccounts: [],
   isLoaded: false,
+  keepAliveStatus: null,
   selectAccount: async () => {},
   saveAccount: async () => {},
   removeSavedAccount: async () => {},
@@ -58,6 +68,7 @@ export function UidSessionProvider({ children }: { children: React.ReactNode }) 
   const [savedAccounts, setSavedAccounts] = useState<SavedAccount[]>([]);
   const [activeAccount, setActiveAccount] = useState<SavedAccount | null>(null);
   const [isLoaded, setIsLoaded] = useState(false);
+  const [keepAliveStatus, setKeepAliveStatus] = useState<PlayerHeartbeatResponse | null>(null);
 
   // Initialize from LocalStorage & Cookie on mount
   useEffect(() => {
@@ -82,6 +93,82 @@ export function UidSessionProvider({ children }: { children: React.ReactNode }) 
 
     loadSession();
   }, []);
+
+  // Silent Keep-Alive Heartbeat debounced 1h/UID on localStorage across all routes
+  useEffect(() => {
+    if (!isLoaded || !activeAccount?.uid) {
+      return;
+    }
+    if (typeof window === "undefined" || typeof touchPlayerKeepAliveAction !== "function") {
+      return;
+    }
+
+    const uid = activeAccount.uid;
+    const pingKey = `${KEEPALIVE_PING_PREFIX}${uid}`;
+    const snapKey = `${KEEPALIVE_SNAPSHOT_PREFIX}${uid}`;
+    let cancelled = false;
+
+    const nowMs = Date.now();
+    let lastPingMs = 0;
+    try {
+      const rawPing = localStorage.getItem(pingKey);
+      lastPingMs = rawPing ? Number.parseInt(rawPing, 10) : 0;
+    } catch {
+      lastPingMs = 0;
+    }
+
+    if (Number.isFinite(lastPingMs) && lastPingMs > 0 && nowMs - lastPingMs < KEEPALIVE_DEBOUNCE_MS) {
+      try {
+        const cachedSnap = sessionStorage.getItem(snapKey);
+        if (cachedSnap) {
+          const parsed = JSON.parse(cachedSnap) as PlayerHeartbeatResponse;
+          if (parsed && parsed.uid === uid && !cancelled) {
+            setKeepAliveStatus(parsed);
+          }
+        }
+      } catch {
+        // Ignore invalid sessionStorage cache
+      }
+      return;
+    }
+
+    try {
+      localStorage.setItem(pingKey, String(nowMs));
+    } catch {
+      // Ignore quota errors
+    }
+
+    void touchPlayerKeepAliveAction(uid)
+      .then((res) => {
+        if (cancelled) return;
+        if (res?.success && res.data) {
+          setKeepAliveStatus(res.data);
+          try {
+            sessionStorage.setItem(snapKey, JSON.stringify(res.data));
+          } catch {
+            // Ignore quota errors
+          }
+        } else {
+          try {
+            localStorage.removeItem(pingKey);
+          } catch {
+            // Ignore
+          }
+        }
+      })
+      .catch(() => {
+        if (cancelled) return;
+        try {
+          localStorage.removeItem(pingKey);
+        } catch {
+          // Ignore
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [isLoaded, activeAccount?.uid]);
 
   const selectAccount = useCallback(async (account: SavedAccount) => {
     setActiveAccount(account);
@@ -115,6 +202,7 @@ export function UidSessionProvider({ children }: { children: React.ReactNode }) 
 
       if (activeAccount?.uid === uid) {
         setActiveAccount(null);
+        setKeepAliveStatus(null);
         await setActiveUidCookieAction(null);
       }
     },
@@ -123,6 +211,7 @@ export function UidSessionProvider({ children }: { children: React.ReactNode }) 
 
   const logout = useCallback(async () => {
     setActiveAccount(null);
+    setKeepAliveStatus(null);
     await setActiveUidCookieAction(null);
   }, []);
 
@@ -132,6 +221,7 @@ export function UidSessionProvider({ children }: { children: React.ReactNode }) 
         activeAccount,
         savedAccounts,
         isLoaded,
+        keepAliveStatus,
         selectAccount,
         saveAccount,
         removeSavedAccount,
