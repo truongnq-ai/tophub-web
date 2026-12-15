@@ -14,6 +14,7 @@ export interface SavedAccount {
   server_id: string;
   added_at: number;
   active_plan?: "FREE" | "PRO";
+  slot_active?: boolean;
 }
 
 interface UidSessionContextType {
@@ -24,6 +25,7 @@ interface UidSessionContextType {
   selectAccount: (account: SavedAccount) => Promise<void>;
   saveAccount: (account: SavedAccount) => Promise<void>;
   removeSavedAccount: (uid: string) => Promise<void>;
+  markSlotReleased?: (uid: string) => Promise<void>;
   logout: () => Promise<void>;
 }
 
@@ -40,6 +42,7 @@ const UidSessionContext = createContext<UidSessionContextType>({
   selectAccount: async () => {},
   saveAccount: async () => {},
   removeSavedAccount: async () => {},
+  markSlotReleased: async () => {},
   logout: async () => {},
 });
 
@@ -209,6 +212,14 @@ export function UidSessionProvider({ children }: { children: React.ReactNode }) 
     [activeAccount]
   );
 
+  const markSlotReleased = useCallback(async (uid: string) => {
+    const current = safeReadStorage();
+    const updated = current.map((a) => (a.uid === uid ? { ...a, slot_active: false } : a));
+    safeWriteStorage(updated);
+    setSavedAccounts(updated);
+    setActiveAccount((prev) => (prev && prev.uid === uid ? { ...prev, slot_active: false } : prev));
+  }, []);
+
   const logout = useCallback(async () => {
     setActiveAccount(null);
     setKeepAliveStatus(null);
@@ -225,6 +236,7 @@ export function UidSessionProvider({ children }: { children: React.ReactNode }) 
         selectAccount,
         saveAccount,
         removeSavedAccount,
+        markSlotReleased,
         logout,
       }}
     >

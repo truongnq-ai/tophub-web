@@ -39,6 +39,7 @@ export function Header() {
   const pathname = usePathname();
   const tNav = useTranslations("Navigation");
   const tHeader = useTranslations("Header");
+  const tHome = useTranslations("Home");
   const { activeAccount, savedAccounts, selectAccount, logout, isLoaded } =
     useUidSession();
 
@@ -211,13 +212,19 @@ export function Header() {
                       {formatServerCode(activeAccount.server_id)})
                     </p>
                     <div className="pt-1.5">
-                      <span className="inline-flex items-center gap-1.5 text-xs font-bold text-emerald-500 dark:text-emerald-400 bg-emerald-500/10 px-2.5 py-0.5 rounded-full border border-emerald-500/25">
-                        <span className="relative flex h-2 w-2">
-                          <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
-                          <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
+                      {activeAccount.slot_active === false ? (
+                        <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-amber-600 dark:text-amber-400 bg-amber-500/10 px-2.5 py-0.5 rounded-full border border-amber-500/25">
+                          {tHome("antiClone.releasedBadge")}
                         </span>
-                        {tHeader("botRunning")}
-                      </span>
+                      ) : (
+                        <span className="inline-flex items-center gap-1.5 text-xs font-bold text-emerald-500 dark:text-emerald-400 bg-emerald-500/10 px-2.5 py-0.5 rounded-full border border-emerald-500/25">
+                          <span className="relative flex h-2 w-2">
+                            <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
+                            <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
+                          </span>
+                          {tHeader("botRunning")}
+                        </span>
+                      )}
                     </div>
                   </div>
                 </DropdownMenuLabel>

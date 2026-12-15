@@ -8,6 +8,8 @@ import type {
   PlayerPreviewResponse,
   PlayerStatusResponse,
   PlayerEnrollResponse,
+  PlayerReleaseSlotResponse,
+  SlotQuotaSummary,
   PlayerHeartbeatResponse,
   PlayerRunNowResponse,
   PlayerSettingsResponse,
@@ -112,16 +114,63 @@ export const apiClient = {
       next: { revalidate: 300 },
     }),
 
-  previewPlayer: (uid: string) =>
-    apiFetch<PlayerPreviewResponse>(`/api/v1/players/preview?uid=${encodeURIComponent(uid)}`),
+  previewPlayer: (
+    uid: string,
+    options?: { knownUids?: string[]; headers?: Record<string, string> }
+  ) => {
+    const params = new URLSearchParams({ uid });
+    if (options?.knownUids && options.knownUids.length > 0) {
+      params.set("known_uids", options.knownUids.join(","));
+    }
+    return apiFetch<PlayerPreviewResponse>(
+      `/api/v1/players/preview?${params.toString()}`,
+      options?.headers ? { headers: options.headers, cache: "no-store" } : undefined
+    );
+  },
+
+  getPlayerSlotQuota: (
+    options?: { knownUids?: string[]; headers?: Record<string, string> }
+  ) => {
+    const params = new URLSearchParams();
+    if (options?.knownUids && options.knownUids.length > 0) {
+      params.set("known_uids", options.knownUids.join(","));
+    }
+    const qs = params.toString() ? `?${params.toString()}` : "";
+    return apiFetch<SlotQuotaSummary>(`/api/v1/players/slot-quota${qs}`, {
+      ...(options?.headers ? { headers: options.headers } : {}),
+      cache: "no-store",
+    });
+  },
 
   getPlayerStatus: (uid: string) =>
     apiFetch<PlayerStatusResponse>(`/api/v1/players/status?uid=${encodeURIComponent(uid)}`),
 
-  enrollPlayer: (uid: string) =>
+  enrollPlayer: (
+    uid: string,
+    options?: { knownSavedUids?: string[]; headers?: Record<string, string> }
+  ) =>
     apiFetch<PlayerEnrollResponse>("/api/v1/players/enroll", {
       method: "POST",
-      body: JSON.stringify({ uid }),
+      ...(options?.headers ? { headers: options.headers } : {}),
+      body: JSON.stringify(
+        options?.knownSavedUids && options.knownSavedUids.length > 0
+          ? { uid, known_saved_uids: options.knownSavedUids }
+          : { uid }
+      ),
+    }),
+
+  releasePlayerSlot: (
+    uid: string,
+    options?: { knownSavedUids?: string[]; headers?: Record<string, string> }
+  ) =>
+    apiFetch<PlayerReleaseSlotResponse>("/api/v1/players/release-slot", {
+      method: "POST",
+      ...(options?.headers ? { headers: options.headers } : {}),
+      body: JSON.stringify(
+        options?.knownSavedUids && options.knownSavedUids.length > 0
+          ? { uid, known_saved_uids: options.knownSavedUids }
+          : { uid }
+      ),
     }),
 
   triggerRunNow: (uid: string) =>
@@ -132,16 +181,19 @@ export const apiClient = {
 
   updatePlayerSettings: (
     uid: string,
-    settings: { auto_redeem?: boolean; auto_checkin?: boolean }
+    settings: { auto_redeem?: boolean; auto_checkin?: boolean },
+    headers?: Record<string, string>
   ) =>
     apiFetch<PlayerSettingsResponse>("/api/v1/players/settings", {
       method: "PATCH",
+      ...(headers ? { headers } : {}),
       body: JSON.stringify({ uid, ...settings }),
     }),
 
-  touchPlayerKeepAlive: (uid: string) =>
+  touchPlayerKeepAlive: (uid: string, headers?: Record<string, string>) =>
     apiFetch<PlayerHeartbeatResponse>("/api/v1/players/heartbeat", {
       method: "POST",
+      ...(headers ? { headers } : {}),
       body: JSON.stringify({ uid }),
       cache: "no-store",
     }),

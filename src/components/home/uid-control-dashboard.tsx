@@ -18,18 +18,30 @@ import {
   Copy,
   Check,
   ArrowRight,
+  PauseCircle,
 } from "lucide-react";
 import { Link } from "@/i18n/routing";
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { useTranslations, useFormatter } from "next-intl";
 import { useUidSession, type SavedAccount } from "@/hooks/use-uid-session";
 import {
   getPlayerStatusAction,
   triggerRunNowAction,
   updatePlayerSettingsAction,
+  releaseSlotAction,
 } from "@/actions/players";
 import type { PlayerStatusResponse } from "@/types/api";
 import { formatServerCode } from "@/lib/utils";
@@ -43,8 +55,10 @@ interface UidControlDashboardProps {
 export function UidControlDashboard({ account, initialActiveCodes }: UidControlDashboardProps) {
   const t = useTranslations("Home.dashboard");
   const tActiveCodes = useTranslations("Home.activeCodes");
+  const tAntiClone = useTranslations("Home.antiClone");
+  const tCommon = useTranslations("Common");
   const format = useFormatter();
-  const { logout, saveAccount, keepAliveStatus } = useUidSession();
+  const { logout, saveAccount, keepAliveStatus, savedAccounts = [], markSlotReleased } = useUidSession();
 
   const [statusData, setStatusData] = useState<PlayerStatusResponse | null>(null);
   const [loading, setLoading] = useState(true);
@@ -52,6 +66,8 @@ export function UidControlDashboard({ account, initialActiveCodes }: UidControlD
   const [cooldownSeconds, setCooldownSeconds] = useState(0);
   const [feedbackMsg, setFeedbackMsg] = useState<{ type: "success" | "error"; text: string } | null>(null);
   const [copiedCode, setCopiedCode] = useState<string | null>(null);
+  const [releaseDialogOpen, setReleaseDialogOpen] = useState(false);
+  const [releasingSlot, setReleasingSlot] = useState(false);
 
   const handleCopyCode = async (code: string) => {
     try {
@@ -73,16 +89,20 @@ export function UidControlDashboard({ account, initialActiveCodes }: UidControlD
         const nextPlan = res.data.active_plan || account.active_plan;
         const nextNickname = res.data.nickname?.trim() || account.nickname;
         const nextServerId = res.data.server_id || account.server_id;
+        const slotChanged =
+          res.data.slot_active !== undefined && res.data.slot_active !== account.slot_active;
         if (
           nextPlan !== account.active_plan ||
           nextNickname !== account.nickname ||
-          nextServerId !== account.server_id
+          nextServerId !== account.server_id ||
+          slotChanged
         ) {
           await saveAccount({
             ...account,
             active_plan: nextPlan,
             nickname: nextNickname,
             server_id: nextServerId,
+            ...(slotChanged ? { slot_active: res.data.slot_active } : {}),
           });
         }
       }
@@ -141,29 +161,103 @@ export function UidControlDashboard({ account, initialActiveCodes }: UidControlD
   // Toggle Auto Redeem
   const handleToggleAutoRedeem = async (checked: boolean) => {
     if (!statusData) return;
+    const prev = statusData;
     setStatusData({ ...statusData, auto_redeem: checked });
+    setFeedbackMsg(null);
     try {
-      await updatePlayerSettingsAction(account.uid, { auto_redeem: checked });
+      const res = await updatePlayerSettingsAction(account.uid, { auto_redeem: checked });
+      if (!res?.success) {
+        setStatusData(prev);
+        setFeedbackMsg({
+          type: "error",
+          text: res?.error?.message || t("runFailed"),
+        });
+      } else if (res.data?.slot_active !== undefined) {
+        setStatusData((cur) => (cur ? { ...cur, slot_active: res.data?.slot_active } : cur));
+        if (res.data.slot_active !== account.slot_active) {
+          await saveAccount({ ...account, slot_active: res.data.slot_active });
+        }
+      }
     } catch {
-      // Rollback on failure
-      setStatusData({ ...statusData, auto_redeem: !checked });
+      setStatusData(prev);
     }
   };
 
   // Toggle Auto Checkin
   const handleToggleAutoCheckin = async (checked: boolean) => {
     if (!statusData) return;
+    const prev = statusData;
     setStatusData({ ...statusData, auto_checkin: checked });
+    setFeedbackMsg(null);
     try {
-      await updatePlayerSettingsAction(account.uid, { auto_checkin: checked });
+      const res = await updatePlayerSettingsAction(account.uid, { auto_checkin: checked });
+      if (!res?.success) {
+        setStatusData(prev);
+        setFeedbackMsg({
+          type: "error",
+          text: res?.error?.message || t("runFailed"),
+        });
+      } else if (res.data?.slot_active !== undefined) {
+        setStatusData((cur) => (cur ? { ...cur, slot_active: res.data?.slot_active } : cur));
+        if (res.data.slot_active !== account.slot_active) {
+          await saveAccount({ ...account, slot_active: res.data.slot_active });
+        }
+      }
     } catch {
-      // Rollback on failure
-      setStatusData({ ...statusData, auto_checkin: !checked });
+      setStatusData(prev);
+    }
+  };
+
+  const handleConfirmReleaseSlot = async () => {
+    if (releasingSlot) return;
+    try {
+      setReleasingSlot(true);
+      setFeedbackMsg(null);
+      const known = savedAccounts.map((a) => a.uid);
+      const res = await releaseSlotAction(account.uid, known);
+      if (res.success) {
+        await markSlotReleased?.(account.uid);
+        setStatusData((prev) =>
+          prev
+            ? {
+                ...prev,
+                auto_redeem: false,
+                auto_checkin: false,
+                slot_active: false,
+                slot_released_at: res.data?.slot_released_at ?? new Date().toISOString(),
+              }
+            : prev
+        );
+        setFeedbackMsg({
+          type: "success",
+          text: tAntiClone("releaseSuccess", { nickname: displayNickname }),
+        });
+        setReleaseDialogOpen(false);
+      } else {
+        setFeedbackMsg({
+          type: "error",
+          text:
+            res.error?.code === "SLOT_SWAP_COOLDOWN"
+              ? tAntiClone("releaseCooldownError", { days: 7 })
+              : res.error?.message || t("runFailed"),
+        });
+        setReleaseDialogOpen(false);
+      }
+    } catch {
+      setFeedbackMsg({
+        type: "error",
+        text: t("runNetworkError"),
+      });
+      setReleaseDialogOpen(false);
+    } finally {
+      setReleasingSlot(false);
     }
   };
 
   const displayNickname = statusData?.nickname?.trim() || account.nickname;
   const displayServerId = statusData?.server_id || account.server_id;
+  const activePlan = keepAliveStatus?.active_plan ?? statusData?.active_plan ?? account.active_plan ?? "FREE";
+  const isSlotReleased = (statusData?.slot_active ?? account.slot_active) === false;
 
   return (
     <div className="space-y-6 max-w-4xl mx-auto py-4 sm:py-6 animate-in fade-in-50 duration-500">
@@ -180,13 +274,20 @@ export function UidControlDashboard({ account, initialActiveCodes }: UidControlD
                   <CardTitle className="text-xl sm:text-2xl font-black text-foreground font-heading">
                     {displayNickname}
                   </CardTitle>
-                  <Badge className="bg-emerald-500/15 text-emerald-500 dark:text-emerald-400 border-emerald-500/30 text-xs font-bold flex items-center gap-1.5 py-0.5 px-2.5">
-                    <span className="relative flex h-2 w-2">
-                      <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
-                      <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
-                    </span>
-                    {t("botFreeBadge")}
-                  </Badge>
+                  {isSlotReleased ? (
+                    <Badge className="bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/30 text-xs font-bold flex items-center gap-1.5 py-0.5 px-2.5">
+                      <PauseCircle className="h-3.5 w-3.5" />
+                      {tAntiClone("releasedBadge")}
+                    </Badge>
+                  ) : (
+                    <Badge className="bg-emerald-500/15 text-emerald-500 dark:text-emerald-400 border-emerald-500/30 text-xs font-bold flex items-center gap-1.5 py-0.5 px-2.5">
+                      <span className="relative flex h-2 w-2">
+                        <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
+                        <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
+                      </span>
+                      {t("botFreeBadge")}
+                    </Badge>
+                  )}
                 </div>
                 <div className="flex flex-wrap items-center gap-3 mt-1.5 text-xs text-muted-foreground font-mono">
                   <span className="flex items-center gap-1">
@@ -202,32 +303,61 @@ export function UidControlDashboard({ account, initialActiveCodes }: UidControlD
               </div>
             </div>
 
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => logout()}
-              className="h-11 min-h-[44px] px-4 rounded-xl text-xs font-bold border-border/80 hover:bg-destructive/10 hover:text-destructive hover:border-destructive/30 shrink-0 self-start sm:self-center transition-colors"
-            >
-              <LogOut className="h-4 w-4 mr-1.5" />
-              <span>{t("logoutBtn")}</span>
-            </Button>
+            <div className="flex flex-wrap items-center gap-2 self-start sm:self-center">
+              {activePlan !== "PRO" && !isSlotReleased && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setReleaseDialogOpen(true)}
+                  className="h-11 min-h-[44px] px-3.5 rounded-xl text-xs font-bold border-amber-500/35 text-amber-700 dark:text-amber-300 hover:bg-amber-500/10 shrink-0 transition-colors"
+                >
+                  <PauseCircle className="h-4 w-4 mr-1.5" />
+                  <span>{tAntiClone("releaseBtn")}</span>
+                </Button>
+              )}
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => logout()}
+                className="h-11 min-h-[44px] px-4 rounded-xl text-xs font-bold border-border/80 hover:bg-destructive/10 hover:text-destructive hover:border-destructive/30 shrink-0 transition-colors"
+              >
+                <LogOut className="h-4 w-4 mr-1.5" />
+                <span>{t("logoutBtn")}</span>
+              </Button>
+            </div>
           </div>
         </CardHeader>
 
         <CardContent className="p-4 sm:p-6 space-y-4 pt-2">
-          {/* Adaptive 7-Day Bot Keep-Alive Energy Pin */}
-          <BotKeepAliveBanner
-            variant="dashboard"
-            activePlan={keepAliveStatus?.active_plan ?? statusData?.active_plan ?? account.active_plan ?? "FREE"}
-            activityStatus={keepAliveStatus?.activity_status ?? statusData?.activity_status ?? "ACTIVE"}
-            keepAliveExpiresAt={keepAliveStatus?.keepalive_expires_at ?? statusData?.keepalive_expires_at ?? null}
-            keepAliveDays={keepAliveStatus?.bot_keepalive_days ?? statusData?.bot_keepalive_days ?? 7}
-            enforced={keepAliveStatus?.bot_keepalive_enforced ?? statusData?.bot_keepalive_enforced ?? false}
-            recharged={keepAliveStatus?.recharged ?? false}
-            wokenUp={keepAliveStatus?.woken_up ?? false}
-            lazyRedeemQueued={keepAliveStatus?.lazy_redeem_queued ?? 0}
-            checkinQueued={keepAliveStatus?.checkin_queued ?? false}
-          />
+          {/* Adaptive 7-Day Bot Keep-Alive Energy Pin OR Released Slot Banner */}
+          {isSlotReleased ? (
+            <div
+              data-testid="slot-released-dashboard-banner"
+              className="p-4 sm:p-5 rounded-2xl border border-amber-500/40 bg-amber-500/10 space-y-1.5"
+            >
+              <div className="flex items-center gap-2 text-sm sm:text-base font-heading font-bold text-amber-800 dark:text-amber-300">
+                <PauseCircle className="h-4 w-4 shrink-0" />
+                <span>{tAntiClone("releasedBannerTitle")}</span>
+              </div>
+              <p className="text-xs sm:text-sm text-muted-foreground leading-relaxed">
+                {tAntiClone("releasedBannerDesc")}
+              </p>
+            </div>
+          ) : (
+            <BotKeepAliveBanner
+              variant="dashboard"
+              activePlan={activePlan}
+              activityStatus={keepAliveStatus?.activity_status ?? statusData?.activity_status ?? "ACTIVE"}
+              keepAliveExpiresAt={keepAliveStatus?.keepalive_expires_at ?? statusData?.keepalive_expires_at ?? null}
+              keepAliveDays={keepAliveStatus?.bot_keepalive_days ?? statusData?.bot_keepalive_days ?? 7}
+              enforced={keepAliveStatus?.bot_keepalive_enforced ?? statusData?.bot_keepalive_enforced ?? false}
+              recharged={keepAliveStatus?.recharged ?? false}
+              wokenUp={keepAliveStatus?.woken_up ?? false}
+              lazyRedeemQueued={keepAliveStatus?.lazy_redeem_queued ?? 0}
+              checkinQueued={keepAliveStatus?.checkin_queued ?? false}
+            />
+          )}
 
           {/* Quick Action: RUN NOW BANNER (Tonal Surface on Mobile, Bordered on sm+) */}
           <div className="p-4 sm:p-5 rounded-2xl bg-gradient-to-r from-amber-500/15 via-amber-600/10 to-amber-500/15 border-0 sm:border sm:border-amber-500/30 flex flex-col sm:flex-row items-center justify-between gap-4 shadow-sm">
@@ -452,6 +582,39 @@ export function UidControlDashboard({ account, initialActiveCodes }: UidControlD
           )}
         </CardContent>
       </Card>
+
+      {/* Release Slot Confirmation Dialog */}
+      <AlertDialog
+        open={releaseDialogOpen}
+        onOpenChange={(open) => {
+          if (!releasingSlot) setReleaseDialogOpen(open);
+        }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>{tAntiClone("releaseConfirmTitle")}</AlertDialogTitle>
+            <AlertDialogDescription>
+              {tAntiClone("releaseConfirmDesc", { nickname: displayNickname, days: 7 })}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel className="min-h-[44px]" disabled={releasingSlot}>
+              {tCommon("cancel")}
+            </AlertDialogCancel>
+            <AlertDialogAction
+              onClick={(e) => {
+                e.preventDefault();
+                void handleConfirmReleaseSlot();
+              }}
+              disabled={releasingSlot}
+              className="min-h-[44px] bg-amber-600 hover:bg-amber-700 text-white"
+            >
+              {releasingSlot ? <Loader2 className="h-4 w-4 animate-spin mr-1.5" /> : null}
+              <span>{tAntiClone("releaseConfirmBtn")}</span>
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }

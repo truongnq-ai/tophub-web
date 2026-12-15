@@ -345,6 +345,23 @@
       "dormantTitle": "Bot đang tạm ngủ đông (quá 7 ngày chưa ghé web)",
       "dormantDesc": "Bạn vừa quay lại web — năng lượng sẽ tự động được sạc lại +7 ngày.",
       "autoRechargeNote": "Tự sạc +7 ngày mỗi khi bạn ghé thăm TopHub."
+    },
+    "antiClone": {
+      "slotCounterNormal": "Gói Miễn Phí hỗ trợ tối đa 2 UID/người (1 acc chính + 1 acc phụ). Bạn đang dùng {used}/{max} slot.",
+      "slotCounterFull": "Bạn đang quản lý {used}/{max} UID (các tài khoản đã lưu trước đây vẫn hoạt động bình thường). Để thêm UID mới, vui lòng ngừng Bot ở 1 tài khoản phụ cũ.",
+      "limitReachedTitle": "Đã đạt giới hạn 2 UID Miễn Phí",
+      "limitReachedDesc": "Mỗi người chơi được hỗ trợ tối đa 2 tài khoản tự động miễn phí để đảm bảo tốc độ proxy cho cộng đồng. Các tài khoản bạn đã lưu trước đây vẫn hoạt động bình thường. Nếu bạn vừa đổi server/bỏ acc phụ, hãy bấm \"Ngừng Bot / Nhường Slot\" ở 1 tài khoản cũ (đổi tối đa 1 lần / {days} ngày).",
+      "ipLimitReachedDesc": "Mạng của bạn đã đăng ký tối đa số tài khoản miễn phí mới trong 7 ngày. Vui lòng dùng tài khoản đã lưu hoặc thử lại sau.",
+      "cooldownWarningBadge": "Đang chờ hồi đổi slot ({days} ngày)",
+      "releaseBtn": "Ngừng Bot / Nhường Slot",
+      "releasedBadge": "Đã ngừng Bot",
+      "releasedBannerTitle": "Tài khoản này đã ngừng Bot để nhường Slot",
+      "releasedBannerDesc": "Tự động nhận Giftcode và Điểm danh đang tạm dừng cho UID này. Bạn vẫn có thể xem lịch sử, chạy thủ công hoặc bật lại công tắc nếu còn slot trống.",
+      "releaseConfirmTitle": "Xác nhận Ngừng Bot & Nhường Slot",
+      "releaseConfirmDesc": "Tắt tự động nhận code & điểm danh cho nhân vật {nickname} để mở trống 1 slot thêm UID mới. Lưu ý: Bạn chỉ có thể đổi slot 1 lần mỗi {days} ngày.",
+      "releaseConfirmBtn": "Xác nhận ngừng Bot",
+      "releaseSuccess": "Đã ngừng Bot cho {nickname} và giải phóng 1 slot. Bạn có thể đăng ký UID mới ngay bây giờ.",
+      "releaseCooldownError": "Bạn chỉ có thể Ngừng Bot / Nhường Slot tối đa 1 lần mỗi {days} ngày."
     }
   },
   "Check": {

@@ -68,4 +68,12 @@ describe('i18n Translation Keys Parity', () => {
     expect(enKeepAlive).toBeDefined();
     expect(Object.keys(viKeepAlive ?? {}).sort()).toEqual(Object.keys(enKeepAlive ?? {}).sort());
   });
+
+  it('should have matching Home.antiClone sub-keys in VI and EN dictionaries', () => {
+    const viAntiClone = (vi.Home as Record<string, unknown>).antiClone as Record<string, unknown> | undefined;
+    const enAntiClone = (en.Home as Record<string, unknown>).antiClone as Record<string, unknown> | undefined;
+    expect(viAntiClone).toBeDefined();
+    expect(enAntiClone).toBeDefined();
+    expect(Object.keys(viAntiClone ?? {}).sort()).toEqual(Object.keys(enAntiClone ?? {}).sort());
+  });
 });

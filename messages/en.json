@@ -345,6 +345,23 @@
       "dormantTitle": "Bot is resting (inactive over 7 days)",
       "dormantDesc": "Welcome back — your bot energy automatically recharges +7 days on visit.",
       "autoRechargeNote": "Auto-recharges +7 days whenever you visit TopHub."
+    },
+    "antiClone": {
+      "slotCounterNormal": "Free plan supports up to 2 UIDs per player (1 main + 1 alt). Using {used}/{max} slots.",
+      "slotCounterFull": "You are managing {used}/{max} UIDs (previously saved accounts continue running normally). To add a new UID, please pause Bot on 1 older alt account.",
+      "limitReachedTitle": "Free 2-UID Limit Reached",
+      "limitReachedDesc": "Each player is supported with up to 2 free automated accounts to protect community proxy speed. Your previously saved accounts continue running normally. If you switched servers or retired an alt, click \"Pause Bot / Free Slot\" on 1 old account (max once every {days} days).",
+      "ipLimitReachedDesc": "This network has reached the 7-day cap for newly enrolled free accounts. Please manage an existing saved account or try again later.",
+      "cooldownWarningBadge": "Slot swap cooldown ({days}d)",
+      "releaseBtn": "Pause Bot / Free Slot",
+      "releasedBadge": "Bot Paused",
+      "releasedBannerTitle": "Automation paused for slot release",
+      "releasedBannerDesc": "Auto giftcode claiming and daily check-in are paused for this UID. You can still inspect history or re-enable switches if a free slot is available.",
+      "releaseConfirmTitle": "Confirm Pause Bot & Free Slot",
+      "releaseConfirmDesc": "Disable auto giftcode claiming and daily check-in for {nickname} to open 1 slot for a new UID. Note: Slot swaps are limited to once every {days} days.",
+      "releaseConfirmBtn": "Confirm Pause Bot",
+      "releaseSuccess": "Bot paused for {nickname} and 1 slot freed. You can enroll a new UID now.",
+      "releaseCooldownError": "You can only Pause Bot / Free Slot once every {days} days."
     }
   },
   "Check": {
