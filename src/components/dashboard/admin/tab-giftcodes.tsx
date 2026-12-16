@@ -2,27 +2,17 @@
 
 import React, { useState, useMemo } from "react";
 import {
-  Gift,
-  Plus,
-  Search,
-  Eye,
-  RefreshCw,
-  Copy,
-  Check,
-  CheckCircle2,
-  Clock,
   AlertTriangle,
-  Loader2,
+  Search,
   Users,
   Sparkles,
   Zap,
-  Pencil,
+  RotateCcw,
 } from "lucide-react";
-import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "@/components/ui/card";
+import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { EditGiftcodeDialog } from "./edit-giftcode-dialog";
 import {
   Dialog,
   DialogContent,
@@ -32,6 +22,7 @@ import {
   DialogFooter,
 } from "@/components/ui/dialog";
 import { useToast } from "@/hooks/use-toast";
+import { useIsMobile } from "@/hooks/use-is-mobile";
 import {
   getAdminGiftcodesAction,
   createAdminGiftcodeAction,
@@ -44,27 +35,33 @@ import {
   type AdminGiftcodesSummary,
   type GiftCodeReceiver,
 } from "./types";
-import { MOCK_GIFT_CODES, MOCK_RECEIVERS_MAP } from "./mock-data";
+import { EditGiftcodeDialog } from "./edit-giftcode-dialog";
+import { GiftcodesToolbar, type GiftcodeFilterStatus } from "./giftcodes-toolbar";
+import { GiftcodesTable } from "./giftcodes-table";
+import { GiftcodesMobileList } from "./giftcodes-mobile-list";
 import { AccountAvatar } from "./account-avatar";
 import { ServerTag } from "./server-tag";
 import { AdminPagination } from "./pagination";
-import { AdminEmptyState } from "./empty-state";
 import { formatServerCode } from "@/lib/utils";
 import { formatLocalizedDate, formatLocalizedTimeWithTz } from "@/lib/timezone";
 import { TableSkeletonRows, TableContainer } from "@/components/ui/table-loader";
 
-export function TabGiftcodes() {
+interface TabGiftcodesProps {
+  refreshSignal?: number;
+}
+
+export function TabGiftcodes({ refreshSignal }: TabGiftcodesProps = {}) {
   const { toast } = useToast();
+  const isMobile = useIsMobile();
   const [giftCodes, setGiftCodes] = useState<AdminGiftCode[]>([]);
   const [summary, setSummary] = useState<AdminGiftcodesSummary | undefined>(undefined);
   const [totalCodes, setTotalCodes] = useState(0);
   const [isServerPaginated, setIsServerPaginated] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [search, setSearch] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
-  const [filterStatus, setFilterStatus] = useState<
-    "ALL" | "VALID" | "EXPIRED" | "PENDING_VALIDATION"
-  >("ALL");
+  const [filterStatus, setFilterStatus] = useState<GiftcodeFilterStatus>("ALL");
   const [copiedCode, setCopiedCode] = useState<string | null>(null);
 
   // Pagination state
@@ -72,6 +69,7 @@ export function TabGiftcodes() {
   const [pageSize, setPageSize] = useState(20);
 
   const requestIdRef = React.useRef(0);
+  const prevRefreshSignalRef = React.useRef(refreshSignal);
 
   // Debounce search (300ms)
   React.useEffect(() => {
@@ -100,9 +98,7 @@ export function TabGiftcodes() {
   };
 
   const handleSuccessEdit = (updated: AdminGiftCode) => {
-    setGiftCodes((prev) =>
-      prev.map((c) => (c.id === updated.id ? updated : c))
-    );
+    setGiftCodes((prev) => prev.map((c) => (c.id === updated.id ? updated : c)));
   };
 
   // Receivers Modal State
@@ -110,13 +106,16 @@ export function TabGiftcodes() {
     useState<AdminGiftCode | null>(null);
   const [receiverSearch, setReceiverSearch] = useState("");
   const [debouncedReceiverSearch, setDebouncedReceiverSearch] = useState("");
-  const [receiverStatusFilter, setReceiverStatusFilter] = useState<"ALL" | "SUCCESS" | "FAILED">("ALL");
+  const [receiverStatusFilter, setReceiverStatusFilter] = useState<"ALL" | "SUCCESS" | "FAILED">(
+    "ALL"
+  );
   const [receiverPage, setReceiverPage] = useState(1);
   const [receiverPageSize, setReceiverPageSize] = useState(20);
   const [receiverTotalItems, setReceiverTotalItems] = useState(0);
   const [receiverIsServerPaginated, setReceiverIsServerPaginated] = useState(false);
   const [receiversData, setReceiversData] = useState<Record<string, GiftCodeReceiver[]>>({});
   const [receiversLoading, setReceiversLoading] = useState(false);
+  const [receiversError, setReceiversError] = useState<string | null>(null);
   const receiverRequestIdRef = React.useRef(0);
 
   React.useEffect(() => {
@@ -134,6 +133,7 @@ export function TabGiftcodes() {
     const reqId = ++requestIdRef.current;
     try {
       setIsLoading(true);
+      setLoadError(null);
       const res = await getAdminGiftcodesAction({
         page: currentPage,
         limit: pageSize,
@@ -149,16 +149,12 @@ export function TabGiftcodes() {
         if (norm.summary) {
           setSummary(norm.summary);
         }
-      } else if (!res.success) {
-        setGiftCodes(MOCK_GIFT_CODES);
-        setTotalCodes(MOCK_GIFT_CODES.length);
-        setIsServerPaginated(false);
+      } else {
+        setLoadError(res.error?.message || "Không thể tải danh sách Giftcode từ máy chủ.");
       }
     } catch {
       if (reqId === requestIdRef.current) {
-        setGiftCodes(MOCK_GIFT_CODES);
-        setTotalCodes(MOCK_GIFT_CODES.length);
-        setIsServerPaginated(false);
+        setLoadError("Lỗi kết nối khi tải danh sách Giftcode.");
       }
     } finally {
       if (reqId === requestIdRef.current) {
@@ -168,11 +164,18 @@ export function TabGiftcodes() {
   }, [currentPage, pageSize, filterStatus, debouncedSearch]);
 
   React.useEffect(() => {
-    fetchCodes();
+    void fetchCodes();
   }, [fetchCodes]);
 
+  React.useEffect(() => {
+    if (refreshSignal !== undefined && refreshSignal !== prevRefreshSignalRef.current) {
+      prevRefreshSignalRef.current = refreshSignal;
+      void fetchCodes();
+    }
+  }, [refreshSignal, fetchCodes]);
+
   const handleCopyCode = (code: string) => {
-    navigator.clipboard.writeText(code);
+    navigator.clipboard?.writeText?.(code)?.catch(() => {});
     setCopiedCode(code);
     toast({
       title: "Đã sao chép mã Giftcode",
@@ -208,7 +211,6 @@ export function TabGiftcodes() {
       return;
     }
 
-    // Check duplicate code (case-insensitive)
     if (giftCodes.some((c) => c.code.toLowerCase() === codeClean.toLowerCase())) {
       toast({
         variant: "destructive",
@@ -243,43 +245,18 @@ export function TabGiftcodes() {
           title: "Thêm Giftcode thành công",
           description: `Mã ${codeClean} đã được thêm vào hệ thống và kích hoạt cho toàn bộ bot.`,
         });
-      } else if (res.error && res.error.code !== "NETWORK_ERROR") {
+        setIsAddOpen(false);
+        setNewCode("");
+        setNewValidTo("");
+        setNewRewards("");
+      } else {
         toast({
           variant: "destructive",
           title: "Không thể thêm Giftcode",
-          description: res.error.message || "Dữ liệu không hợp lệ hoặc mã đã tồn tại",
-        });
-        return;
-      } else {
-        const defaultValidTo = new Date();
-        defaultValidTo.setMonth(defaultValidTo.getMonth() + 2, 0);
-
-        const createdItem: AdminGiftCode = {
-          id: `code-${Date.now()}`,
-          code: codeClean,
-          status: "VALID",
-          source: newSource,
-          valid_from: new Date().toISOString(),
-          valid_to: newValidTo ? new Date(newValidTo).toISOString() : defaultValidTo.toISOString(),
-          discovered_at: new Date().toISOString(),
-          redeemed_count: 0,
-          total_accounts: giftCodes[0]?.total_accounts || 48,
-          rewards: newRewards.trim() || "500 Kim Cương, 10 Vé Chiêu Mộ",
-          is_public: true,
-        };
-
-        setGiftCodes((prev) => [createdItem, ...prev]);
-        setTotalCodes((prev) => prev + 1);
-        toast({
-          title: "Thêm Giftcode thành công",
-          description: `Mã ${codeClean} đã được thêm vào hệ thống.`,
+          description:
+            res.error?.message || "Dữ liệu không hợp lệ, mã đã tồn tại hoặc lỗi kết nối.",
         });
       }
-
-      setIsAddOpen(false);
-      setNewCode("");
-      setNewValidTo("");
-      setNewRewards("");
     } catch {
       toast({
         variant: "destructive",
@@ -301,6 +278,7 @@ export function TabGiftcodes() {
     ) => {
       const reqId = ++receiverRequestIdRef.current;
       setReceiversLoading(true);
+      setReceiversError(null);
       try {
         const res = await getAdminGiftcodeReceiversAction(code, {
           page,
@@ -311,28 +289,17 @@ export function TabGiftcodes() {
         if (reqId !== receiverRequestIdRef.current) return;
         if (res.success && res.data) {
           const norm = extractPaginatedResult(res.data, page, limit);
-          if (norm.items.length > 0 || norm.isServerPaginated) {
-            setReceiversData((prev) => ({ ...prev, [code]: norm.items }));
-            setReceiverTotalItems(norm.total);
-            setReceiverIsServerPaginated(norm.isServerPaginated);
-          } else {
-            const fallback = MOCK_RECEIVERS_MAP[code] || [];
-            setReceiversData((prev) => ({ ...prev, [code]: fallback }));
-            setReceiverTotalItems(fallback.length);
-            setReceiverIsServerPaginated(false);
-          }
+          setReceiversData((prev) => ({ ...prev, [code]: norm.items }));
+          setReceiverTotalItems(norm.total);
+          setReceiverIsServerPaginated(norm.isServerPaginated);
         } else {
-          const fallback = MOCK_RECEIVERS_MAP[code] || [];
-          setReceiversData((prev) => ({ ...prev, [code]: fallback }));
-          setReceiverTotalItems(fallback.length);
-          setReceiverIsServerPaginated(false);
+          setReceiversError(
+            res.error?.message || "Không thể tải danh sách người nhận từ máy chủ."
+          );
         }
       } catch {
         if (reqId === receiverRequestIdRef.current) {
-          const fallback = MOCK_RECEIVERS_MAP[code] || [];
-          setReceiversData((prev) => ({ ...prev, [code]: fallback }));
-          setReceiverTotalItems(fallback.length);
-          setReceiverIsServerPaginated(false);
+          setReceiversError("Lỗi kết nối khi tải danh sách người nhận mã.");
         }
       } finally {
         if (reqId === receiverRequestIdRef.current) {
@@ -345,7 +312,7 @@ export function TabGiftcodes() {
 
   React.useEffect(() => {
     if (!selectedCodeForReceivers) return;
-    fetchReceiversForCode(
+    void fetchReceiversForCode(
       selectedCodeForReceivers.code,
       receiverPage,
       receiverPageSize,
@@ -366,6 +333,7 @@ export function TabGiftcodes() {
     setReceiverSearch("");
     setDebouncedReceiverSearch("");
     setReceiverStatusFilter("ALL");
+    setReceiversError(null);
     setSelectedCodeForReceivers(item);
   };
 
@@ -423,20 +391,19 @@ export function TabGiftcodes() {
   };
 
   const filteredCodes = useMemo(() => {
+    const q = search.toLowerCase();
     return giftCodes.filter((item) => {
       const matchesSearch =
-        item.code.toLowerCase().includes(search.toLowerCase()) ||
-        item.source.toLowerCase().includes(search.toLowerCase()) ||
-        (item.rewards && item.rewards.toLowerCase().includes(search.toLowerCase()));
+        item.code.toLowerCase().includes(q) ||
+        item.source.toLowerCase().includes(q) ||
+        (item.rewards && item.rewards.toLowerCase().includes(q));
 
-      const matchesStatus =
-        filterStatus === "ALL" || item.status === filterStatus;
+      const matchesStatus = filterStatus === "ALL" || item.status === filterStatus;
 
       return matchesSearch && matchesStatus;
     });
   }, [giftCodes, search, filterStatus]);
 
-  // Paginated codes (avoid double-slicing when server already paginated)
   const isPendingClientFilter = search.trim() !== debouncedSearch;
   const effectiveTotalCodes =
     isServerPaginated && !isPendingClientFilter ? totalCodes : filteredCodes.length;
@@ -451,28 +418,7 @@ export function TabGiftcodes() {
 
   const currentReceivers: GiftCodeReceiver[] = useMemo(() => {
     if (!selectedCodeForReceivers) return [];
-    const fromState = receiversData[selectedCodeForReceivers.code];
-    if (fromState !== undefined) return fromState;
-    return (
-      MOCK_RECEIVERS_MAP[selectedCodeForReceivers.code] || [
-        {
-          id: "fallback-rec-1",
-          uid: "1000000000001",
-          nickname: "DragonSlayer",
-          server_id: "S1024",
-          status: "SUCCESS",
-          redeemed_at: new Date().toISOString(),
-        },
-        {
-          id: "fallback-rec-2",
-          uid: "2446869146317",
-          nickname: "ShadowNinja",
-          server_id: "S1024",
-          status: "SUCCESS",
-          redeemed_at: new Date().toISOString(),
-        },
-      ]
-    );
+    return receiversData[selectedCodeForReceivers.code] ?? [];
   }, [selectedCodeForReceivers, receiversData]);
 
   const filteredReceivers = useMemo(() => {
@@ -502,307 +448,87 @@ export function TabGiftcodes() {
     return filteredReceivers.slice(start, start + receiverPageSize);
   }, [filteredReceivers, receiverIsServerPaginated, receiverPage, receiverPageSize]);
 
+  const handleClearFilters = () => {
+    setSearch("");
+    setDebouncedSearch("");
+    setFilterStatus("ALL");
+    setCurrentPage(1);
+  };
+
   return (
     <>
-      <Card className="border border-border/60 bg-card/80 backdrop-blur-md rounded-2xl overflow-hidden shadow-lg">
-        <CardHeader className="pb-4 border-b border-border/40">
-          <div className="flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-4">
-            <div>
-              <div className="flex items-center gap-2">
-                <CardTitle className="text-lg font-bold text-card-foreground">
-                  Kho Quản Lý Giftcode
-                </CardTitle>
-                <Badge variant="secondary" className="font-mono text-xs font-bold">
-                  {effectiveTotalCodes}/{totalCodesInDb}
-                </Badge>
-              </div>
-              <CardDescription className="text-xs text-muted-foreground mt-0.5">
-                Theo dõi các mã quà tặng phát hiện được, nguồn phát hiện và tiến độ bot nạp mã.
-              </CardDescription>
-            </div>
-
-            {/* Search, Filter Status & Add Button */}
-            <div className="flex flex-wrap items-center gap-2">
-              <div className="relative">
-                <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
-                <Input
-                  type="text"
-                  placeholder="Tìm mã quà tặng, nguồn..."
-                  value={search}
-                  onChange={(e) => {
-                    setSearch(e.target.value);
-                    setCurrentPage(1);
-                  }}
-                  className="h-9 w-44 sm:w-56 text-xs pl-8 bg-background border-border/60"
-                />
-              </div>
-
-              <div className="inline-flex rounded-lg border border-border/60 p-0.5 bg-muted/50 text-xs">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setFilterStatus("ALL");
-                    setCurrentPage(1);
-                  }}
-                  className={`px-2.5 py-1 rounded-md font-bold transition-all ${
-                    filterStatus === "ALL"
-                      ? "bg-primary text-primary-foreground shadow-sm"
-                      : "text-muted-foreground hover:text-foreground"
-                  }`}
-                >
-                  Tất cả
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setFilterStatus("VALID");
-                    setCurrentPage(1);
-                  }}
-                  className={`px-2.5 py-1 rounded-md font-bold transition-all ${
-                    filterStatus === "VALID"
-                      ? "bg-emerald-600 text-white shadow-sm"
-                      : "text-muted-foreground hover:text-foreground"
-                  }`}
-                >
-                  VALID
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setFilterStatus("PENDING_VALIDATION");
-                    setCurrentPage(1);
-                  }}
-                  className={`px-2.5 py-1 rounded-md font-bold transition-all ${
-                    filterStatus === "PENDING_VALIDATION"
-                      ? "bg-amber-600 text-white shadow-sm"
-                      : "text-muted-foreground hover:text-foreground"
-                  }`}
-                >
-                  Chờ duyệt
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setFilterStatus("EXPIRED");
-                    setCurrentPage(1);
-                  }}
-                  className={`px-2.5 py-1 rounded-md font-bold transition-all ${
-                    filterStatus === "EXPIRED"
-                      ? "bg-background text-foreground shadow-sm"
-                      : "text-muted-foreground hover:text-foreground"
-                  }`}
-                >
-                  Hết hạn
-                </button>
-              </div>
-
-              <Button
-                size="sm"
-                onClick={() => setIsAddOpen(true)}
-                className="h-9 px-3 gap-1.5 text-xs font-bold shadow-md bg-primary hover:bg-primary/90 text-primary-foreground min-h-[38px]"
-              >
-                <Plus className="h-4 w-4" />
-                <span>Thêm Mã Mới</span>
-              </Button>
-            </div>
-          </div>
-        </CardHeader>
+      <Card className="border border-border/60 bg-card/85 backdrop-blur-md rounded-2xl overflow-hidden shadow-lg">
+        <GiftcodesToolbar
+          effectiveTotalCodes={effectiveTotalCodes}
+          totalCodesInDb={totalCodesInDb}
+          search={search}
+          onSearchChange={(val) => {
+            setSearch(val);
+            setCurrentPage(1);
+          }}
+          filterStatus={filterStatus}
+          onFilterStatusChange={(status) => {
+            setFilterStatus(status);
+            setCurrentPage(1);
+          }}
+          onOpenAdd={() => setIsAddOpen(true)}
+        />
 
         <CardContent className="p-0">
-          <TableContainer
-            isOverlayLoading={isLoading && paginatedCodes.length > 0}
-            overlayLabel="Đang tải dữ liệu Giftcode..."
-            className="border-0 rounded-none"
-          >
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs sm:text-sm">
-                <thead className="bg-muted/40 text-muted-foreground uppercase text-[10px] tracking-wider border-b border-border/40 font-semibold">
-                  <tr>
-                    <th className="px-4 py-3">Mã Giftcode</th>
-                    <th className="px-4 py-3">Nguồn</th>
-                    <th className="px-4 py-3">Trạng Thái</th>
-                    <th className="px-4 py-3">Phần Thưởng</th>
-                    <th className="px-4 py-3">Hạn Dùng</th>
-                    <th className="px-4 py-3">Tiến Độ Đổi Mã</th>
-                    <th className="px-4 py-3 text-right">Thao Tác</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-border/30 text-card-foreground">
-                  {isLoading && paginatedCodes.length === 0 ? (
-                    <TableSkeletonRows rows={pageSize > 10 ? 10 : pageSize} columns={7} />
-                  ) : paginatedCodes.length > 0 ? (
-                    paginatedCodes.map((item) => {
-                    const pct = Math.round(
-                      (item.redeemed_count / (item.total_accounts || 1)) * 100
-                    );
-                    const isValid = item.status === "VALID";
+          {loadError ? (
+            <div className="p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-rose-500/10 border-b border-rose-500/20 text-sm">
+              <div className="flex items-start gap-2.5 text-rose-700 dark:text-rose-300">
+                <AlertTriangle className="h-5 w-5 shrink-0 mt-0.5" />
+                <div className="space-y-0.5">
+                  <div className="font-bold">Không thể tải dữ liệu Giftcode</div>
+                  <div className="text-xs opacity-90">{loadError}</div>
+                </div>
+              </div>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => void fetchCodes()}
+                className="min-h-[44px] sm:min-h-[38px] px-4 text-xs font-bold border-rose-500/40 text-rose-700 dark:text-rose-300 hover:bg-rose-500/15 gap-1.5 shrink-0 cursor-pointer"
+              >
+                <RotateCcw className="h-3.5 w-3.5" />
+                <span>Thử lại</span>
+              </Button>
+            </div>
+          ) : (
+            <TableContainer
+              isOverlayLoading={isLoading && paginatedCodes.length > 0}
+              overlayLabel="Đang tải dữ liệu Giftcode..."
+              className="border-0 rounded-none"
+            >
+              {isMobile ? (
+                <GiftcodesMobileList
+                  codes={paginatedCodes}
+                  isLoading={isLoading}
+                  copiedCode={copiedCode}
+                  checkingCodeId={checkingCodeId}
+                  onCopyCode={handleCopyCode}
+                  onOpenEdit={handleOpenEdit}
+                  onOpenReceivers={handleOpenReceivers}
+                  onCheckCode={handleCheckCode}
+                  onClearFilters={handleClearFilters}
+                />
+              ) : (
+                <GiftcodesTable
+                  codes={paginatedCodes}
+                  isLoading={isLoading}
+                  pageSize={pageSize}
+                  copiedCode={copiedCode}
+                  checkingCodeId={checkingCodeId}
+                  onCopyCode={handleCopyCode}
+                  onOpenEdit={handleOpenEdit}
+                  onOpenReceivers={handleOpenReceivers}
+                  onCheckCode={handleCheckCode}
+                  onClearFilters={handleClearFilters}
+                />
+              )}
+            </TableContainer>
+          )}
 
-                    return (
-                      <tr
-                        key={item.id}
-                        className="hover:bg-muted/30 transition-colors group"
-                      >
-                        <td className="px-4 py-3.5">
-                          <div className="flex items-center gap-2">
-                            <span
-                              className={`font-mono font-bold text-sm px-2.5 py-1 rounded-md border transition-all ${
-                                isValid
-                                  ? "text-purple-600 dark:text-purple-300 bg-purple-500/10 border-purple-500/30 group-hover:border-purple-500/60 shadow-xs"
-                                  : "text-foreground bg-muted/60 border-border/60"
-                              }`}
-                            >
-                              {item.code}
-                            </span>
-                            <button
-                              type="button"
-                              onClick={() => handleCopyCode(item.code)}
-                              title="Sao chép mã"
-                              className="text-muted-foreground/60 hover:text-primary transition-colors p-1 rounded cursor-pointer"
-                            >
-                              {copiedCode === item.code ? (
-                                <Check className="h-3.5 w-3.5 text-emerald-500" />
-                              ) : (
-                                <Copy className="h-3.5 w-3.5" />
-                              )}
-                            </button>
-                          </div>
-                          <div className="text-[10px] text-muted-foreground mt-0.5">
-                            Phát hiện:{" "}
-                            {formatLocalizedDate(item.discovered_at, "vi")}
-                          </div>
-                        </td>
-
-                        <td className="px-4 py-3.5">
-                          <Badge
-                            variant="outline"
-                            className="border-border/60 bg-background/60 text-muted-foreground text-[11px] font-medium"
-                          >
-                            {item.source}
-                          </Badge>
-                        </td>
-
-                        <td className="px-4 py-3.5">
-                          {item.status === "VALID" ? (
-                            <span className="inline-flex items-center gap-1 text-[11px] text-emerald-600 dark:text-emerald-400 font-semibold bg-emerald-500/10 px-2 py-0.5 rounded-md border border-emerald-500/20">
-                              <CheckCircle2 className="h-3 w-3" />
-                              VALID
-                            </span>
-                          ) : item.status === "PENDING_VALIDATION" ? (
-                            <span className="inline-flex items-center gap-1 text-[11px] text-amber-600 dark:text-amber-400 font-semibold bg-amber-500/10 px-2 py-0.5 rounded-md border border-amber-500/20">
-                              <Clock className="h-3 w-3" />
-                              CHỜ DUYỆT
-                            </span>
-                          ) : (
-                            <span className="inline-flex items-center gap-1 text-[11px] text-muted-foreground font-semibold bg-muted px-2 py-0.5 rounded-md border border-border/60">
-                              <AlertTriangle className="h-3 w-3" />
-                              HẾT HẠN
-                            </span>
-                          )}
-                        </td>
-
-                        <td className="px-4 py-3.5 text-muted-foreground max-w-xs truncate text-xs">
-                          {item.rewards || "—"}
-                        </td>
-
-                        <td className="px-4 py-3.5 font-mono text-xs text-muted-foreground">
-                          {item.valid_to
-                            ? formatLocalizedDate(item.valid_to, "vi")
-                            : "Không giới hạn"}
-                        </td>
-
-                        <td className="px-4 py-3.5">
-                          <div className="space-y-1 w-32">
-                            <button
-                              type="button"
-                              onClick={() => handleOpenReceivers(item)}
-                              className="w-full flex items-center justify-between text-[11px] font-mono hover:text-primary transition-colors group/rec text-left py-0.5 rounded cursor-pointer"
-                              title={`Xem danh sách tài khoản đã nhận mã ${item.code}`}
-                            >
-                              <span className="font-semibold text-foreground group-hover/rec:text-primary flex items-center gap-1">
-                                <Users className="h-3 w-3 text-muted-foreground group-hover/rec:text-primary" />
-                                {item.redeemed_count}/{item.total_accounts}
-                              </span>
-                              <span className="text-muted-foreground group-hover/rec:text-primary font-medium">{pct}%</span>
-                            </button>
-                            <div className="h-1.5 w-full rounded-full bg-muted overflow-hidden">
-                              <div
-                                className={`h-full transition-all duration-500 ${
-                                  pct === 100
-                                    ? "bg-emerald-500"
-                                    : pct > 50
-                                    ? "bg-primary"
-                                    : "bg-amber-500"
-                                }`}
-                                style={{ width: `${pct}%` }}
-                              />
-                            </div>
-                          </div>
-                        </td>
-
-                        <td className="px-4 py-3.5 text-right">
-                          <div className="flex items-center justify-end gap-1.5">
-                            <Button
-                              variant="ghost"
-                              size="sm"
-                              onClick={() => handleOpenEdit(item)}
-                              className="h-8 px-2 text-xs font-semibold text-amber-500 hover:text-amber-400 hover:bg-amber-500/10 gap-1 cursor-pointer"
-                              title="Chỉnh sửa mã Giftcode"
-                            >
-                              <Pencil className="h-3.5 w-3.5" />
-                              <span className="hidden sm:inline">Sửa</span>
-                            </Button>
-
-                            <Button
-                              variant="ghost"
-                              size="sm"
-                              onClick={() => handleOpenReceivers(item)}
-                              className="h-8 px-2 text-xs font-semibold text-primary hover:text-primary hover:bg-primary/10 gap-1"
-                              title="Xem danh sách tài khoản đã nhận"
-                            >
-                              <Eye className="h-3.5 w-3.5" />
-                              <span className="hidden sm:inline">Người nhận</span>
-                            </Button>
-
-                            <Button
-                              variant="ghost"
-                              size="sm"
-                              onClick={() => handleCheckCode(item)}
-                              disabled={checkingCodeId === item.id}
-                              className="h-8 px-2 text-xs text-muted-foreground hover:text-foreground"
-                              title="Kiểm tra trạng thái trên game"
-                            >
-                              {checkingCodeId === item.id ? (
-                                <Loader2 className="h-3.5 w-3.5 animate-spin text-primary" />
-                              ) : (
-                                <RefreshCw className="h-3.5 w-3.5" />
-                              )}
-                            </Button>
-                          </div>
-                        </td>
-                      </tr>
-                    );
-                  })
-                ) : (
-                  <tr>
-                    <td colSpan={7} className="p-0">
-                      <AdminEmptyState
-                        title="Không tìm thấy mã Giftcode nào"
-                        description="Không có mã nào phù hợp với từ khóa hoặc bộ lọc trạng thái."
-                        onClearFilters={() => {
-                          setSearch("");
-                          setFilterStatus("ALL");
-                          setCurrentPage(1);
-                        }}
-                      />
-                    </td>
-                  </tr>
-                )}
-              </tbody>
-            </table>
-          </div>
-        </TableContainer>
-
-          {/* Reusable Pagination */}
           <AdminPagination
             currentPage={currentPage}
             totalPages={totalPages}
@@ -819,21 +545,21 @@ export function TabGiftcodes() {
 
       {/* Dialog Add New Giftcode */}
       <Dialog open={isAddOpen} onOpenChange={setIsAddOpen}>
-        <DialogContent className="sm:max-w-md bg-card text-card-foreground border-border/60">
+        <DialogContent className="w-[calc(100vw-24px)] sm:max-w-md bg-card text-card-foreground border-border/60 p-4 sm:p-6 rounded-2xl">
           <form onSubmit={handleAddSubmit}>
             <DialogHeader>
-              <DialogTitle className="flex items-center gap-2 text-base font-bold">
+              <DialogTitle className="flex items-center gap-2 text-base font-bold font-heading">
                 <Sparkles className="h-4 w-4 text-primary" />
-                Thêm Mã Giftcode Mới
+                <span>Thêm Mã Giftcode Mới</span>
               </DialogTitle>
-              <DialogDescription className="text-xs text-muted-foreground">
+              <DialogDescription className="text-xs text-muted-foreground font-sans">
                 Nhập thông tin mã giftcode phát hiện được. Hệ thống bot sẽ tự động xếp hàng và kích hoạt cho người chơi.
               </DialogDescription>
             </DialogHeader>
 
-            <div className="space-y-3.5 py-4 text-xs">
-              <div className="space-y-1">
-                <label className="font-semibold text-foreground">
+            <div className="space-y-4 py-4 text-xs sm:text-sm">
+              <div className="space-y-1.5">
+                <label className="text-xs font-semibold text-foreground block">
                   Mã Giftcode <span className="text-destructive">*</span>
                 </label>
                 <Input
@@ -842,19 +568,19 @@ export function TabGiftcodes() {
                   value={newCode}
                   onChange={(e) => setNewCode(e.target.value)}
                   required
-                  className="font-mono font-bold text-sm bg-background border-border/60"
+                  className="min-h-[44px] sm:min-h-[40px] font-mono font-bold text-base sm:text-sm bg-background border-border/60"
                 />
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
-                <div className="space-y-1">
-                  <label className="font-semibold text-foreground">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="space-y-1.5">
+                  <label className="text-xs font-semibold text-foreground block">
                     Nguồn Phát Hiện
                   </label>
                   <select
                     value={newSource}
                     onChange={(e) => setNewSource(e.target.value)}
-                    className="w-full h-9 rounded-md border border-border/60 bg-background px-3 py-1 text-xs text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
+                    className="w-full min-h-[44px] sm:min-h-[40px] rounded-md border border-border/60 bg-background px-3 py-2 text-sm sm:text-xs text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
                   >
                     <option value="Discord Bot">Discord Bot</option>
                     <option value="Facebook Fanpage">Facebook Fanpage</option>
@@ -864,61 +590,42 @@ export function TabGiftcodes() {
                   </select>
                 </div>
 
-                <div className="space-y-1">
-                  <label className="font-semibold text-foreground">
+                <div className="space-y-1.5">
+                  <label className="text-xs font-semibold text-foreground block">
                     Hạn Sử Dụng
                   </label>
                   <Input
                     type="date"
                     value={newValidTo}
                     onChange={(e) => setNewValidTo(e.target.value)}
-                    className="bg-background border-border/60 text-xs"
+                    className="min-h-[44px] sm:min-h-[40px] bg-background border-border/60 text-base sm:text-xs"
                   />
                 </div>
               </div>
 
               {/* Expiry Presets */}
               <div className="flex items-center gap-1.5 flex-wrap">
-                <span className="text-[11px] text-muted-foreground">Chọn nhanh:</span>
-                <button
-                  type="button"
-                  onClick={() => handleSetPresetExpiry(1)}
-                  className="px-2 py-0.5 rounded bg-muted/60 hover:bg-muted text-[10px] text-muted-foreground hover:text-foreground font-mono transition-colors"
-                >
-                  24 Giờ
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleSetPresetExpiry(3)}
-                  className="px-2 py-0.5 rounded bg-muted/60 hover:bg-muted text-[10px] text-muted-foreground hover:text-foreground font-mono transition-colors"
-                >
-                  3 Ngày
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleSetPresetExpiry(7)}
-                  className="px-2 py-0.5 rounded bg-muted/60 hover:bg-muted text-[10px] text-muted-foreground hover:text-foreground font-mono transition-colors"
-                >
-                  7 Ngày
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleSetPresetExpiry("endOfMonth")}
-                  className="px-2 py-0.5 rounded bg-muted/60 hover:bg-muted text-[10px] text-muted-foreground hover:text-foreground font-mono transition-colors"
-                >
-                  Cuối Tháng
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleSetPresetExpiry("forever")}
-                  className="px-2 py-0.5 rounded bg-muted/60 hover:bg-muted text-[10px] text-muted-foreground hover:text-foreground font-mono transition-colors"
-                >
-                  Vĩnh Viễn
-                </button>
+                <span className="text-xs text-muted-foreground font-sans">Chọn nhanh:</span>
+                {[
+                  { label: "24 Giờ", arg: 1 as const },
+                  { label: "3 Ngày", arg: 3 as const },
+                  { label: "7 Ngày", arg: 7 as const },
+                  { label: "Cuối Tháng", arg: "endOfMonth" as const },
+                  { label: "Vĩnh Viễn", arg: "forever" as const },
+                ].map((preset) => (
+                  <button
+                    key={preset.label}
+                    type="button"
+                    onClick={() => handleSetPresetExpiry(preset.arg)}
+                    className="min-h-[36px] sm:min-h-[30px] px-2.5 py-1 rounded-md bg-muted/60 hover:bg-muted text-xs text-muted-foreground hover:text-foreground font-mono transition-colors cursor-pointer"
+                  >
+                    {preset.label}
+                  </button>
+                ))}
               </div>
 
-              <div className="space-y-1">
-                <label className="font-semibold text-foreground">
+              <div className="space-y-1.5">
+                <label className="text-xs font-semibold text-foreground block">
                   Phần Thưởng Dự Kiến
                 </label>
                 <Input
@@ -926,33 +633,35 @@ export function TabGiftcodes() {
                   placeholder="VD: 500 Kim Cương, 10 Vé Chiêu Mộ..."
                   value={newRewards}
                   onChange={(e) => setNewRewards(e.target.value)}
-                  className="bg-background border-border/60"
+                  className="min-h-[44px] sm:min-h-[40px] bg-background border-border/60 text-base sm:text-sm"
                 />
               </div>
 
               {/* Reward suggestions */}
               <div className="flex items-center gap-1.5 flex-wrap">
-                <span className="text-[11px] text-muted-foreground">Gợi ý:</span>
-                {["500 Kim Cương", "10 Vé Chiêu Mộ", "1000 Đá Tăng Bậc", "Rương Vàng"].map((tag) => (
-                  <button
-                    key={tag}
-                    type="button"
-                    onClick={() => setNewRewards(tag)}
-                    className="px-2 py-0.5 rounded bg-muted/60 hover:bg-muted text-[10px] text-muted-foreground hover:text-foreground font-mono transition-colors"
-                  >
-                    {tag}
-                  </button>
-                ))}
+                <span className="text-xs text-muted-foreground font-sans">Gợi ý:</span>
+                {["500 Kim Cương", "10 Vé Chiêu Mộ", "1000 Đá Tăng Bậc", "Rương Vàng"].map(
+                  (tag) => (
+                    <button
+                      key={tag}
+                      type="button"
+                      onClick={() => setNewRewards(tag)}
+                      className="min-h-[36px] sm:min-h-[30px] px-2.5 py-1 rounded-md bg-muted/60 hover:bg-muted text-xs text-muted-foreground hover:text-foreground font-sans transition-colors cursor-pointer"
+                    >
+                      {tag}
+                    </button>
+                  )
+                )}
               </div>
 
               {/* Trigger Auto Redeem switch */}
-              <div className="flex items-center justify-between p-2.5 rounded-lg border border-border/40 bg-muted/30">
+              <label className="flex items-center justify-between gap-3 p-3 rounded-xl border border-border/50 bg-muted/30 cursor-pointer min-h-[52px]">
                 <div className="space-y-0.5">
-                  <div className="font-semibold text-foreground flex items-center gap-1.5">
+                  <div className="text-xs font-semibold text-foreground flex items-center gap-1.5">
                     <Zap className="h-3.5 w-3.5 text-amber-500" />
                     <span>Kích hoạt bot nạp mã ngay</span>
                   </div>
-                  <div className="text-[10px] text-muted-foreground">
+                  <div className="text-xs text-muted-foreground font-sans">
                     Tự động đưa mã vào hàng đợi cho toàn bộ tài khoản đang bật săn code
                   </div>
                 </div>
@@ -960,17 +669,17 @@ export function TabGiftcodes() {
                   type="checkbox"
                   checked={autoTrigger}
                   onChange={(e) => setAutoTrigger(e.target.checked)}
-                  className="h-4 w-4 rounded accent-primary cursor-pointer"
+                  className="h-5 w-5 rounded accent-primary cursor-pointer shrink-0"
                 />
-              </div>
+              </label>
             </div>
 
-            <DialogFooter className="gap-2 sm:gap-0">
+            <DialogFooter className="gap-2 sm:gap-2">
               <Button
                 type="button"
                 variant="outline"
                 onClick={() => setIsAddOpen(false)}
-                className="border-border/60 text-xs min-h-[38px]"
+                className="border-border/60 text-xs min-h-[44px] sm:min-h-[38px] cursor-pointer"
               >
                 Hủy
               </Button>
@@ -978,7 +687,7 @@ export function TabGiftcodes() {
                 type="submit"
                 loading={isSubmitting}
                 loadingText="Đang lưu & kích hoạt..."
-                className="bg-primary text-primary-foreground gap-1.5 text-xs font-bold min-h-[38px]"
+                className="bg-primary text-primary-foreground gap-1.5 text-xs font-bold min-h-[44px] sm:min-h-[38px] cursor-pointer"
               >
                 Lưu & Kích Hoạt
               </Button>
@@ -997,30 +706,32 @@ export function TabGiftcodes() {
             setDebouncedReceiverSearch("");
             setReceiverStatusFilter("ALL");
             setReceiverPage(1);
+            setReceiversError(null);
           }
         }}
       >
-        <DialogContent className="sm:max-w-xl bg-card text-card-foreground border-border/60 max-h-[85vh] flex flex-col">
+        <DialogContent className="w-[calc(100vw-24px)] sm:max-w-xl bg-card text-card-foreground border-border/60 max-h-[88vh] flex flex-col p-4 sm:p-6 rounded-2xl">
           <DialogHeader>
-            <DialogTitle className="flex items-center gap-2 text-base font-bold flex-wrap">
+            <DialogTitle className="flex items-center gap-2 text-base font-bold font-heading flex-wrap">
               <Users className="h-4 w-4 text-primary" />
               <span>Danh Sách Người Nhận Mã:</span>
-              <Badge variant="outline" className="font-mono text-primary font-bold">
+              <Badge variant="outline" className="font-mono text-primary font-bold text-xs">
                 {selectedCodeForReceivers?.code}
               </Badge>
-              <Badge variant="secondary" className="text-[10px] font-mono font-bold ml-auto">
-                {effectiveReceiverTotal}/{Math.max(effectiveReceiverTotal, currentReceivers.length)} tài khoản
+              <Badge variant="secondary" className="text-xs font-mono font-bold ml-auto">
+                {effectiveReceiverTotal}/{Math.max(effectiveReceiverTotal, currentReceivers.length)}{" "}
+                tài khoản
               </Badge>
             </DialogTitle>
-            <DialogDescription className="text-xs text-muted-foreground">
+            <DialogDescription className="text-xs text-muted-foreground font-sans">
               Chi tiết các tài khoản game đã được bot kích hoạt mã thành công.
             </DialogDescription>
           </DialogHeader>
 
           {/* Search & Filter inside receivers */}
-          <div className="flex items-center gap-2 my-2">
+          <div className="flex flex-col sm:flex-row sm:items-center gap-2 my-2">
             <div className="relative flex-1">
-              <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
               <Input
                 type="text"
                 placeholder="Lọc theo UID, nickname, máy chủ..."
@@ -1029,120 +740,198 @@ export function TabGiftcodes() {
                   setReceiverSearch(e.target.value);
                   setReceiverPage(1);
                 }}
-                className="h-8 text-xs pl-8 bg-background border-border/60"
+                className="min-h-[44px] sm:min-h-[38px] text-base sm:text-xs pl-9 bg-background border-border/60"
               />
             </div>
 
-            <div className="inline-flex rounded-lg border border-border/60 p-0.5 bg-muted/50 text-[11px]">
-              <button
-                type="button"
-                onClick={() => {
-                  setReceiverStatusFilter("ALL");
-                  setReceiverPage(1);
-                }}
-                className={`px-2 py-0.5 rounded font-semibold transition-all ${
-                  receiverStatusFilter === "ALL" ? "bg-primary text-white shadow-xs" : "text-muted-foreground"
-                }`}
-              >
-                Tất cả
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setReceiverStatusFilter("SUCCESS");
-                  setReceiverPage(1);
-                }}
-                className={`px-2 py-0.5 rounded font-semibold transition-all ${
-                  receiverStatusFilter === "SUCCESS" ? "bg-emerald-600 text-white shadow-xs" : "text-muted-foreground"
-                }`}
-              >
-                Thành công
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setReceiverStatusFilter("FAILED");
-                  setReceiverPage(1);
-                }}
-                className={`px-2 py-0.5 rounded font-semibold transition-all ${
-                  receiverStatusFilter === "FAILED" ? "bg-rose-600 text-white shadow-xs" : "text-muted-foreground"
-                }`}
-              >
-                Lỗi
-              </button>
+            <div className="inline-flex rounded-xl border border-border/60 p-1 bg-muted/40 text-xs shrink-0">
+              {(
+                [
+                  { id: "ALL", label: "Tất cả", active: "bg-primary text-primary-foreground" },
+                  { id: "SUCCESS", label: "Thành công", active: "bg-emerald-600 text-white" },
+                  { id: "FAILED", label: "Lỗi", active: "bg-rose-600 text-white" },
+                ] as const
+              ).map((tab) => (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => {
+                    setReceiverStatusFilter(tab.id);
+                    setReceiverPage(1);
+                  }}
+                  className={`min-h-[40px] sm:min-h-[30px] px-2.5 py-1 rounded-lg font-semibold transition-all cursor-pointer ${
+                    receiverStatusFilter === tab.id
+                      ? `${tab.active} shadow-xs`
+                      : "text-muted-foreground hover:text-foreground"
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              ))}
             </div>
           </div>
 
-          <TableContainer
-            isOverlayLoading={receiversLoading && paginatedReceivers.length > 0}
-            overlayLabel="Đang tải danh sách người nhận..."
-            className="flex-1 rounded-lg border-border/40"
-          >
-            <div className="overflow-y-auto max-h-[400px]">
-              <table className="w-full text-left text-xs">
-                <thead className="bg-muted/50 text-muted-foreground uppercase text-[10px] tracking-wider border-b border-border/40 sticky top-0">
-                  <tr>
-                    <th className="px-3 py-2">Nhân Vật / UID</th>
-                    <th className="px-3 py-2">Máy Chủ</th>
-                    <th className="px-3 py-2">Trạng Thái</th>
-                    <th className="px-3 py-2 text-right">Thời Gian</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-border/30">
-                  {receiversLoading && paginatedReceivers.length === 0 ? (
-                    <TableSkeletonRows rows={5} columns={4} />
-                  ) : paginatedReceivers.length > 0 ? (
-                    paginatedReceivers.map((rec, idx) => (
-                      <tr key={rec.account_id || rec.id || `${rec.uid}-${idx}`} className="hover:bg-muted/30">
-                        <td className="px-3 py-2.5">
-                          <div className="flex items-center gap-2.5">
-                            <AccountAvatar nickname={rec.nickname} size="sm" />
-                            <div className="min-w-0">
-                              <div className="font-bold text-foreground truncate">{rec.nickname}</div>
-                              <div className="font-mono text-[10px] text-muted-foreground">
-                                {rec.uid}
+          {receiversError ? (
+            <div className="py-8 px-4 text-center space-y-3 rounded-xl border border-rose-500/30 bg-rose-500/10">
+              <AlertTriangle className="h-7 w-7 mx-auto text-rose-600 dark:text-rose-400" />
+              <p className="text-xs font-semibold text-rose-700 dark:text-rose-300">
+                {receiversError}
+              </p>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  if (selectedCodeForReceivers) {
+                    void fetchReceiversForCode(
+                      selectedCodeForReceivers.code,
+                      receiverPage,
+                      receiverPageSize,
+                      debouncedReceiverSearch,
+                      receiverStatusFilter
+                    );
+                  }
+                }}
+                className="min-h-[44px] sm:min-h-[36px] text-xs font-bold gap-1.5 cursor-pointer"
+              >
+                <RotateCcw className="h-3.5 w-3.5" />
+                <span>Thử lại</span>
+              </Button>
+            </div>
+          ) : (
+            <TableContainer
+              isOverlayLoading={receiversLoading && paginatedReceivers.length > 0}
+              overlayLabel="Đang tải danh sách người nhận..."
+              className="flex-1 rounded-xl border-border/50"
+            >
+              <div className="overflow-y-auto max-h-[380px]">
+                {isMobile ? (
+                  <div className="divide-y divide-border/50">
+                    {receiversLoading && paginatedReceivers.length === 0 ? (
+                      <div className="p-6 text-center text-xs text-muted-foreground">
+                        Đang tải danh sách người nhận...
+                      </div>
+                    ) : paginatedReceivers.length > 0 ? (
+                      paginatedReceivers.map((rec, idx) => (
+                        <div
+                          key={rec.account_id || rec.id || `${rec.uid}-${idx}`}
+                          className="p-3 space-y-2 text-xs"
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <div className="flex items-center gap-2.5 min-w-0">
+                              <AccountAvatar nickname={rec.nickname} size="sm" />
+                              <div className="min-w-0">
+                                <div className="font-bold text-foreground truncate text-sm">
+                                  {rec.nickname}
+                                </div>
+                                <div className="font-mono text-xs text-muted-foreground">
+                                  {rec.uid}
+                                </div>
                               </div>
                             </div>
+                            <ServerTag serverId={rec.server_id} />
                           </div>
-                        </td>
-                        <td className="px-3 py-2.5 font-mono">
-                          <ServerTag serverId={rec.server_id} />
-                        </td>
-                        <td className="px-3 py-2.5">
-                          {rec.status === "SUCCESS" ? (
-                            <Badge className="bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20 text-[10px]">
-                              Thành công
-                            </Badge>
-                          ) : rec.status === "PENDING" ? (
-                            <Badge className="bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/20 text-[10px]">
-                              Đang xử lý
-                            </Badge>
-                          ) : (
-                            <Badge className="bg-rose-500/10 text-rose-600 dark:text-rose-400 border-rose-500/20 text-[10px]">
-                              Thất bại
-                            </Badge>
-                          )}
-                        </td>
-                        <td className="px-3 py-2.5 text-right font-mono text-[11px] text-muted-foreground">
-                          {formatLocalizedTimeWithTz(rec.redeemed_at, "vi", {
-                            hour: "2-digit",
-                            minute: "2-digit",
-                          })}{" "}
-                          {formatLocalizedDate(rec.redeemed_at, "vi")}
-                        </td>
-                      </tr>
-                    ))
-                  ) : (
-                    <tr>
-                      <td colSpan={4} className="px-3 py-8 text-center text-muted-foreground">
+                          <div className="flex items-center justify-between gap-2">
+                            {rec.status === "SUCCESS" ? (
+                              <Badge className="bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30 text-xs">
+                                Thành công
+                              </Badge>
+                            ) : rec.status === "PENDING" ? (
+                              <Badge className="bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/30 text-xs">
+                                Đang xử lý
+                              </Badge>
+                            ) : (
+                              <Badge className="bg-rose-500/15 text-rose-700 dark:text-rose-300 border-rose-500/30 text-xs">
+                                Thất bại
+                              </Badge>
+                            )}
+                            <span className="font-mono text-xs text-muted-foreground">
+                              {formatLocalizedTimeWithTz(rec.redeemed_at, "vi", {
+                                hour: "2-digit",
+                                minute: "2-digit",
+                              })}{" "}
+                              {formatLocalizedDate(rec.redeemed_at, "vi")}
+                            </span>
+                          </div>
+                        </div>
+                      ))
+                    ) : (
+                      <div className="px-3 py-8 text-center text-xs text-muted-foreground">
                         Không có tài khoản nào phù hợp
-                      </td>
-                    </tr>
-                  )}
-                </tbody>
-              </table>
-            </div>
-          </TableContainer>
+                      </div>
+                    )}
+                  </div>
+                ) : (
+                  <table className="w-full text-left text-xs">
+                    <thead className="bg-muted/50 text-muted-foreground uppercase text-xs tracking-wider border-b border-border/50 sticky top-0 font-heading">
+                      <tr>
+                        <th className="px-3 py-2.5">Nhân Vật / UID</th>
+                        <th className="px-3 py-2.5">Máy Chủ</th>
+                        <th className="px-3 py-2.5">Trạng Thái</th>
+                        <th className="px-3 py-2.5 text-right">Thời Gian</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-border/30">
+                      {receiversLoading && paginatedReceivers.length === 0 ? (
+                        <TableSkeletonRows rows={5} columns={4} />
+                      ) : paginatedReceivers.length > 0 ? (
+                        paginatedReceivers.map((rec, idx) => (
+                          <tr
+                            key={rec.account_id || rec.id || `${rec.uid}-${idx}`}
+                            className="hover:bg-muted/30"
+                          >
+                            <td className="px-3 py-2.5">
+                              <div className="flex items-center gap-2.5">
+                                <AccountAvatar nickname={rec.nickname} size="sm" />
+                                <div className="min-w-0">
+                                  <div className="font-bold text-foreground truncate">
+                                    {rec.nickname}
+                                  </div>
+                                  <div className="font-mono text-xs text-muted-foreground">
+                                    {rec.uid}
+                                  </div>
+                                </div>
+                              </div>
+                            </td>
+                            <td className="px-3 py-2.5 font-mono">
+                              <ServerTag serverId={rec.server_id} />
+                            </td>
+                            <td className="px-3 py-2.5">
+                              {rec.status === "SUCCESS" ? (
+                                <Badge className="bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30 text-xs">
+                                  Thành công
+                                </Badge>
+                              ) : rec.status === "PENDING" ? (
+                                <Badge className="bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/30 text-xs">
+                                  Đang xử lý
+                                </Badge>
+                              ) : (
+                                <Badge className="bg-rose-500/15 text-rose-700 dark:text-rose-300 border-rose-500/30 text-xs">
+                                  Thất bại
+                                </Badge>
+                              )}
+                            </td>
+                            <td className="px-3 py-2.5 text-right font-mono text-xs text-muted-foreground">
+                              {formatLocalizedTimeWithTz(rec.redeemed_at, "vi", {
+                                hour: "2-digit",
+                                minute: "2-digit",
+                              })}{" "}
+                              {formatLocalizedDate(rec.redeemed_at, "vi")}
+                            </td>
+                          </tr>
+                        ))
+                      ) : (
+                        <tr>
+                          <td colSpan={4} className="px-3 py-8 text-center text-xs text-muted-foreground">
+                            Không có tài khoản nào phù hợp
+                          </td>
+                        </tr>
+                      )}
+                    </tbody>
+                  </table>
+                )}
+              </div>
+            </TableContainer>
+          )}
 
           <AdminPagination
             currentPage={receiverPage}
@@ -1162,7 +951,7 @@ export function TabGiftcodes() {
               variant="outline"
               size="sm"
               onClick={() => setSelectedCodeForReceivers(null)}
-              className="text-xs border-border/60 min-h-[36px]"
+              className="text-xs border-border/60 min-h-[44px] sm:min-h-[36px] cursor-pointer"
             >
               Đóng
             </Button>

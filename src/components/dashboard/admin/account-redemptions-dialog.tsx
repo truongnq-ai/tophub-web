@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, useMemo, useRef } from "react";
+import React, { useState, useEffect, useMemo, useRef, useCallback } from "react";
 import {
   Gift,
   Search,
@@ -9,8 +9,10 @@ import {
   Clock,
   Loader2,
   AlertCircle,
+  AlertTriangle,
   CheckCircle2,
   XCircle,
+  RotateCcw,
 } from "lucide-react";
 import {
   Dialog,
@@ -20,6 +22,7 @@ import {
   DialogDescription,
 } from "@/components/ui/dialog";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { TableContainer } from "@/components/ui/table-loader";
 import { useToast } from "@/hooks/use-toast";
@@ -49,6 +52,7 @@ export function AccountRedemptionsDialog({
   const { toast } = useToast();
   const [redemptions, setRedemptions] = useState<AdminRedemptionItem[]>([]);
   const [isLoading, setIsLoading] = useState(false);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [search, setSearch] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
   const [filterStatus, setFilterStatus] = useState<
@@ -77,6 +81,7 @@ export function AccountRedemptionsDialog({
   useEffect(() => {
     if (!open || !account) {
       setRedemptions([]);
+      setErrorMessage(null);
       setSearch("");
       setDebouncedSearch("");
       setFilterStatus("ALL");
@@ -88,67 +93,66 @@ export function AccountRedemptionsDialog({
     }
   }, [open, account]);
 
-  useEffect(() => {
-    if (!open || !account) {
-      return;
-    }
-
-    let active = true;
+  const loadRedemptions = useCallback(async () => {
+    if (!open || !account) return;
     const reqId = ++requestIdRef.current;
+    setIsLoading(true);
+    setErrorMessage(null);
+    try {
+      const isDefaultQuery =
+        currentPage === 1 &&
+        pageSize === 20 &&
+        filterStatus === "ALL" &&
+        !debouncedSearch;
 
-    async function loadRedemptions() {
-      setIsLoading(true);
-      try {
-        const isDefaultQuery =
-          currentPage === 1 &&
-          pageSize === 20 &&
-          filterStatus === "ALL" &&
-          !debouncedSearch;
+      const res = isDefaultQuery
+        ? await getAdminAccountRedemptionsAction(account.id)
+        : await getAdminAccountRedemptionsAction(account.id, {
+            page: currentPage,
+            limit: pageSize,
+            status: filterStatus !== "ALL" ? filterStatus : undefined,
+            search: debouncedSearch || undefined,
+          });
 
-        const res = isDefaultQuery
-          ? await getAdminAccountRedemptionsAction(account!.id)
-          : await getAdminAccountRedemptionsAction(account!.id, {
-              page: currentPage,
-              limit: pageSize,
-              status: filterStatus !== "ALL" ? filterStatus : undefined,
-              search: debouncedSearch || undefined,
-            });
+      if (reqId !== requestIdRef.current) return;
 
-        if (!active || reqId !== requestIdRef.current) return;
+      if (res && res.success && res.data) {
+        const norm = extractPaginatedResult<
+          AdminRedemptionItem,
+          AdminRedemptionsSummary
+        >(res.data);
 
-        if (res && res.success && res.data) {
-          const norm = extractPaginatedResult<
-            AdminRedemptionItem,
-            AdminRedemptionsSummary
-          >(res.data);
-
-          if (norm.isServerPaginated || isDefaultQuery || norm.items.length > 0) {
-            setRedemptions(norm.items);
-            setTotalItems(norm.total);
-            setTotalPages(norm.total_pages);
-            setIsServerPaginated(norm.isServerPaginated);
-            if (norm.summary) {
-              setSummary(norm.summary);
-            }
+        if (norm.isServerPaginated || isDefaultQuery || norm.items.length > 0) {
+          setRedemptions(norm.items);
+          setTotalItems(norm.total);
+          setTotalPages(norm.total_pages);
+          setIsServerPaginated(norm.isServerPaginated);
+          if (norm.summary) {
+            setSummary(norm.summary);
           }
         }
-      } catch (err) {
-        console.error("Failed to load account redemptions:", err);
-      } finally {
-        if (active && reqId === requestIdRef.current) {
-          setIsLoading(false);
-        }
+      } else {
+        setErrorMessage(
+          res?.error?.message || "Không thể tải lịch sử nhận giftcode của tài khoản."
+        );
+      }
+    } catch {
+      if (reqId === requestIdRef.current) {
+        setErrorMessage("Lỗi kết nối khi tải lịch sử nhận giftcode.");
+      }
+    } finally {
+      if (reqId === requestIdRef.current) {
+        setIsLoading(false);
       }
     }
-
-    loadRedemptions();
-    return () => {
-      active = false;
-    };
   }, [open, account, currentPage, pageSize, filterStatus, debouncedSearch]);
 
+  useEffect(() => {
+    void loadRedemptions();
+  }, [loadRedemptions]);
+
   const handleCopyCode = (code: string) => {
-    navigator.clipboard.writeText(code);
+    navigator.clipboard?.writeText?.(code)?.catch(() => {});
     setCopiedCode(code);
     toast({
       title: "Đã sao chép mã Giftcode",
@@ -161,8 +165,7 @@ export function AccountRedemptionsDialog({
     return redemptions.filter((r) => {
       const matchSearch =
         !search || r.gift_code.toLowerCase().includes(search.toLowerCase());
-      const matchStatus =
-        filterStatus === "ALL" || r.status === filterStatus;
+      const matchStatus = filterStatus === "ALL" || r.status === filterStatus;
       return matchSearch && matchStatus;
     });
   }, [redemptions, search, filterStatus]);
@@ -228,37 +231,37 @@ export function AccountRedemptionsDialog({
     switch (status) {
       case "SUCCESS":
         return (
-          <Badge className="bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30 gap-1 text-[10px] font-bold">
-            <CheckCircle2 className="h-3 w-3" />
+          <Badge className="bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30 gap-1 text-xs font-bold">
+            <CheckCircle2 className="h-3.5 w-3.5" />
             THÀNH CÔNG
           </Badge>
         );
       case "ALREADY_REDEEMED":
         return (
-          <Badge className="bg-blue-500/10 text-blue-600 dark:text-blue-400 border border-blue-500/30 gap-1 text-[10px] font-bold">
-            <CheckCircle2 className="h-3 w-3" />
+          <Badge className="bg-blue-500/15 text-blue-700 dark:text-blue-300 border border-blue-500/30 gap-1 text-xs font-bold">
+            <CheckCircle2 className="h-3.5 w-3.5" />
             ĐÃ NHẬN TRƯỚC
           </Badge>
         );
       case "EXPIRED":
         return (
-          <Badge className="bg-slate-500/10 text-slate-600 dark:text-slate-400 border border-slate-500/30 gap-1 text-[10px] font-bold">
-            <Clock className="h-3 w-3" />
+          <Badge className="bg-muted text-muted-foreground border border-border gap-1 text-xs font-bold">
+            <Clock className="h-3.5 w-3.5" />
             HẾT HẠN
           </Badge>
         );
       case "INELIGIBLE":
         return (
-          <Badge className="bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/30 gap-1 text-[10px] font-bold">
-            <AlertCircle className="h-3 w-3" />
+          <Badge className="bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30 gap-1 text-xs font-bold">
+            <AlertCircle className="h-3.5 w-3.5" />
             CHƯA ĐỦ ĐK
           </Badge>
         );
       case "FAILED":
       default:
         return (
-          <Badge className="bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-500/30 gap-1 text-[10px] font-bold">
-            <XCircle className="h-3 w-3" />
+          <Badge className="bg-rose-500/15 text-rose-700 dark:text-rose-300 border border-rose-500/30 gap-1 text-xs font-bold">
+            <XCircle className="h-3.5 w-3.5" />
             THẤT BÀI
           </Badge>
         );
@@ -267,10 +270,10 @@ export function AccountRedemptionsDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-2xl max-h-[90vh] flex flex-col p-6 rounded-2xl bg-card border border-border/80 shadow-2xl">
+      <DialogContent className="w-[calc(100vw-24px)] max-w-2xl max-h-[90vh] flex flex-col p-4 sm:p-6 rounded-2xl bg-card border border-border/80 shadow-2xl">
         <DialogHeader className="pb-3 border-b border-border/50">
-          <div className="flex items-center justify-between gap-3">
-            <div className="flex items-center gap-3">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex items-center gap-3 min-w-0">
               {account && (
                 <AccountAvatar
                   nickname={account.nickname}
@@ -278,13 +281,13 @@ export function AccountRedemptionsDialog({
                   size="md"
                 />
               )}
-              <div>
-                <DialogTitle className="text-lg font-bold text-foreground flex items-center gap-2">
-                  <Gift className="h-5 w-5 text-amber-500" />
+              <div className="min-w-0">
+                <DialogTitle className="text-base sm:text-lg font-bold font-heading text-foreground flex items-center gap-2">
+                  <Gift className="h-5 w-5 text-amber-500 shrink-0" />
                   <span>Lịch Sử Nhận Giftcode</span>
                 </DialogTitle>
                 {account && (
-                  <DialogDescription className="text-xs text-muted-foreground flex items-center gap-2 mt-0.5">
+                  <DialogDescription className="text-xs text-muted-foreground flex items-center gap-2 mt-0.5 flex-wrap">
                     <span className="font-semibold text-foreground">
                       {account.nickname || "Vô danh"}
                     </span>
@@ -299,14 +302,14 @@ export function AccountRedemptionsDialog({
 
             <Badge
               variant="secondary"
-              className="font-mono text-xs font-bold shrink-0"
+              className="font-mono text-xs font-bold shrink-0 w-fit"
             >
               {successCount}/{totalAccountRedemptions} Mã Thành Công
             </Badge>
           </div>
 
           {/* Quick Filter Tabs & Search Bar */}
-          <div className="pt-3 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2.5">
+          <div className="pt-3 flex flex-col gap-2.5">
             <div className="flex flex-wrap items-center gap-1.5">
               {(
                 [
@@ -325,7 +328,7 @@ export function AccountRedemptionsDialog({
                     setFilterStatus(tab.id);
                     setCurrentPage(1);
                   }}
-                  className={`px-2.5 py-1 rounded-lg text-xs font-medium transition-colors ${
+                  className={`min-h-[44px] sm:min-h-[32px] px-3 py-1 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
                     filterStatus === tab.id
                       ? "bg-primary text-primary-foreground font-bold shadow-xs"
                       : "bg-muted/60 hover:bg-muted text-muted-foreground hover:text-foreground"
@@ -333,7 +336,7 @@ export function AccountRedemptionsDialog({
                 >
                   {tab.label}
                   {tab.id !== "ALL" && (
-                    <span className="ml-1 opacity-70 text-[10px]">
+                    <span className="ml-1 opacity-80 text-xs">
                       ({getTabStatusCount(tab.id)})
                     </span>
                   )}
@@ -341,8 +344,8 @@ export function AccountRedemptionsDialog({
               ))}
             </div>
 
-            <div className="relative sm:w-48">
-              <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
+            <div className="relative">
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
               <Input
                 type="text"
                 value={search}
@@ -351,7 +354,7 @@ export function AccountRedemptionsDialog({
                   setCurrentPage(1);
                 }}
                 placeholder="Tìm mã..."
-                className="h-8 pl-8 text-xs bg-muted/30 rounded-lg"
+                className="min-h-[44px] sm:min-h-[36px] pl-9 text-base sm:text-xs bg-muted/30 rounded-lg"
               />
             </div>
           </div>
@@ -364,67 +367,82 @@ export function AccountRedemptionsDialog({
           className="flex-1 max-h-[50vh] border-0"
         >
           <div className="overflow-y-auto py-2 pr-1 space-y-2">
-          {isLoading && redemptions.length === 0 ? (
-            <div className="py-12 flex flex-col items-center justify-center gap-2 text-muted-foreground">
-              <Loader2 className="h-6 w-6 animate-spin text-primary" />
-              <span className="text-xs">Đang tải lịch sử giftcode...</span>
-            </div>
-          ) : displayRedemptions.length > 0 ? (
-            <div className="divide-y divide-border/30 rounded-xl border border-border/40 overflow-hidden bg-muted/10">
-              {displayRedemptions.map((item) => (
-                <div
-                  key={item.id}
-                  className="p-3 hover:bg-muted/30 transition-colors flex items-center justify-between gap-3 text-xs"
+            {isLoading && redemptions.length === 0 ? (
+              <div className="py-12 flex flex-col items-center justify-center gap-2 text-muted-foreground">
+                <Loader2 className="h-6 w-6 animate-spin text-primary" />
+                <span className="text-xs">Đang tải lịch sử giftcode...</span>
+              </div>
+            ) : errorMessage ? (
+              <div className="py-10 text-center space-y-3">
+                <AlertTriangle className="h-8 w-8 mx-auto text-rose-500 opacity-80" />
+                <p className="text-xs sm:text-sm font-semibold text-rose-600 dark:text-rose-400">
+                  {errorMessage}
+                </p>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => void loadRedemptions()}
+                  className="min-h-[44px] sm:min-h-[36px] px-4 text-xs font-bold gap-1.5 cursor-pointer"
                 >
-                  <div className="min-w-0 space-y-1">
-                    <div className="flex items-center gap-2">
-                      <span className="font-mono font-bold text-sm tracking-wide text-foreground">
-                        {item.gift_code}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => handleCopyCode(item.gift_code)}
-                        title="Sao chép mã"
-                        className="text-muted-foreground hover:text-primary transition-colors p-1 rounded hover:bg-muted/80"
-                      >
-                        {copiedCode === item.gift_code ? (
-                          <Check className="h-3.5 w-3.5 text-emerald-500" />
-                        ) : (
-                          <Copy className="h-3.5 w-3.5" />
-                        )}
-                      </button>
-                      {getStatusBadge(item.status)}
+                  <RotateCcw className="h-3.5 w-3.5" />
+                  <span>Thử lại</span>
+                </Button>
+              </div>
+            ) : displayRedemptions.length > 0 ? (
+              <div className="divide-y divide-border/40 rounded-xl border border-border/50 overflow-hidden bg-muted/10">
+                {displayRedemptions.map((item) => (
+                  <div
+                    key={item.id}
+                    className="p-3.5 hover:bg-muted/30 transition-colors flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-xs"
+                  >
+                    <div className="min-w-0 space-y-1">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="font-mono font-bold text-sm tracking-wide text-foreground">
+                          {item.gift_code}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => handleCopyCode(item.gift_code)}
+                          title="Sao chép mã"
+                          aria-label={`Sao chép mã ${item.gift_code}`}
+                          className="min-h-[44px] min-w-[44px] sm:min-h-[28px] sm:min-w-[28px] -my-2 sm:my-0 inline-flex items-center justify-center text-muted-foreground hover:text-primary transition-colors rounded hover:bg-muted/80 cursor-pointer"
+                        >
+                          {copiedCode === item.gift_code ? (
+                            <Check className="h-3.5 w-3.5 text-emerald-500" />
+                          ) : (
+                            <Copy className="h-3.5 w-3.5" />
+                          )}
+                        </button>
+                        {getStatusBadge(item.status)}
+                      </div>
+                      {item.api_message && (
+                        <p className="text-xs text-muted-foreground break-words">
+                          {item.api_message}
+                        </p>
+                      )}
                     </div>
-                    {item.api_message && (
-                      <p className="text-[11px] text-muted-foreground truncate max-w-md">
-                        {item.api_message}
-                      </p>
-                    )}
-                  </div>
 
-                  <div className="text-right shrink-0">
-                    <div className="text-[11px] text-muted-foreground font-mono flex items-center gap-1 justify-end">
-                      <Clock className="h-3 w-3" />
-                      <span>
-                        {formatLocalizedDateTime(item.created_at, "vi")}
-                      </span>
+                    <div className="sm:text-right shrink-0">
+                      <div className="text-xs text-muted-foreground font-mono flex items-center gap-1 sm:justify-end">
+                        <Clock className="h-3.5 w-3.5" />
+                        <span>{formatLocalizedDateTime(item.created_at, "vi")}</span>
+                      </div>
                     </div>
                   </div>
-                </div>
-              ))}
-            </div>
-          ) : (
-            <div className="py-12 text-center text-muted-foreground space-y-2">
-              <Gift className="h-8 w-8 mx-auto opacity-30" />
-              <p className="text-xs font-semibold">
-                {search || filterStatus !== "ALL"
-                  ? "Không có giftcode nào khớp với bộ lọc hiện tại"
-                  : "Tài khoản này chưa có lịch sử nhận giftcode nào"}
-              </p>
-            </div>
-          )}
-        </div>
-      </TableContainer>
+                ))}
+              </div>
+            ) : (
+              <div className="py-12 text-center text-muted-foreground space-y-2">
+                <Gift className="h-8 w-8 mx-auto opacity-30" />
+                <p className="text-xs sm:text-sm font-semibold">
+                  {search || filterStatus !== "ALL"
+                    ? "Không có giftcode nào khớp với bộ lọc hiện tại"
+                    : "Tài khoản này chưa có lịch sử nhận giftcode nào"}
+                </p>
+              </div>
+            )}
+          </div>
+        </TableContainer>
 
         {/* Reusable Pagination */}
         <AdminPagination

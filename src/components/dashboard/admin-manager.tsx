@@ -694,13 +694,15 @@ export function AdminManager({
             />
           )}
 
-          {activeTab === "giftcodes" && <TabGiftcodes />}
+          {activeTab === "giftcodes" && <TabGiftcodes refreshSignal={refreshSignal} />}
 
-          {activeTab === "redemptions" && <TabRedemptions />}
+          {activeTab === "redemptions" && <TabRedemptions refreshSignal={refreshSignal} />}
 
-          {activeTab === "checkins" && <TabCheckins />}
+          {activeTab === "checkins" && <TabCheckins refreshSignal={refreshSignal} />}
 
-          {activeTab === "comments" && <TabComments onStatsChange={loadStats} />}
+          {activeTab === "comments" && (
+            <TabComments onStatsChange={loadStats} refreshSignal={refreshSignal} />
+          )}
 
           {activeTab === "system-params" && (
             <TabSystemParams
