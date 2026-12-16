@@ -283,8 +283,8 @@ describe("Phase 2 Web Keep-Alive & Admin CRM", () => {
     expect(screen.getByText("DormantFree")).toBeDefined();
     expect(screen.getByText("LegacyMockNoKeepAlive")).toBeDefined();
 
-    const activitySelect = screen.getByLabelText("Lọc theo hoạt động web");
-    fireEvent.change(activitySelect, { target: { value: "DORMANT" } });
+    const dormantChip = screen.getByRole("button", { name: /Ngủ đông|Dormant/i });
+    fireEvent.click(dormantChip);
 
     await waitFor(() => {
       expect(getAdminAccountsActionMock).toHaveBeenCalledWith(
@@ -294,11 +294,11 @@ describe("Phase 2 Web Keep-Alive & Admin CRM", () => {
     expect(screen.getByText("DormantFree")).toBeDefined();
     expect(screen.queryByText("LegacyMockNoKeepAlive")).toBeNull();
 
-    // Verify colSpan=10 when search matches nothing
+    // Verify colSpan=8 when search matches nothing
     const searchInput = screen.getByPlaceholderText("Tìm UID, tên, máy chủ...");
     fireEvent.change(searchInput, { target: { value: "ZZZ_NOT_FOUND" } });
     const emptyCell = screen.getByText("Không tìm thấy tài khoản game nào").closest("td");
-    expect(emptyCell?.getAttribute("colspan")).toBe("10");
+    expect(emptyCell?.getAttribute("colspan")).toBe("8");
   });
 
   it("renders Member Privilege 24/7 badge without exposing VND/tier on BotKeepAliveBanner and shows Hội viên 24/7 in TabAccounts", async () => {

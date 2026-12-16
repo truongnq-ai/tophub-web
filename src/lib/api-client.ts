@@ -51,6 +51,7 @@ import type {
   AdminAnnouncementsListResponse,
   AdminCreateAnnouncementInput,
   AdminUpdateAnnouncementInput,
+  SystemHealthStatus,
 } from "@/types/api";
 
 
@@ -102,7 +103,39 @@ async function apiFetch<T>(endpoint: string, options: RequestInit = {}): Promise
 
 export const apiClient = {
   // Public Endpoints
-  getHealth: () => apiFetch<{ status: string }>("/health"),
+  getHealth: async (): Promise<ApiResponse<SystemHealthStatus>> => {
+    try {
+      const res = await fetch(`${BASE_URL}/health`, {
+        cache: "no-store",
+        headers: { "Content-Type": "application/json" },
+      });
+      const parsed = (await res.json()) as Partial<SystemHealthStatus>;
+      if (typeof parsed?.db === "boolean" && typeof parsed?.bot === "boolean") {
+        return {
+          success: true,
+          data: {
+            status: parsed.status === "ok" ? "ok" : "error",
+            db: parsed.db,
+            bot: parsed.bot,
+            uptime: parsed.uptime,
+            timestamp: parsed.timestamp,
+          },
+        };
+      }
+      return {
+        success: false,
+        error: { code: `HTTP_${res.status || 500}`, message: "Phản hồi /health không hợp lệ" },
+      };
+    } catch (err: unknown) {
+      return {
+        success: false,
+        error: {
+          code: "NETWORK_ERROR",
+          message: err instanceof Error ? err.message : "Không thể kết nối /health",
+        },
+      };
+    }
+  },
 
   getPublicGiftcodes: (page = 1, limit = 20) =>
     apiFetch<PublicGiftcodesResponse>(`/api/v1/giftcodes/public?page=${page}&limit=${limit}`, {

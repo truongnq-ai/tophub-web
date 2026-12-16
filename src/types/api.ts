@@ -368,6 +368,14 @@ export interface PaginatedAdminResponse<T, TSummary = undefined> {
   summary?: TSummary;
 }
 
+export interface SystemHealthStatus {
+  status: "ok" | "error";
+  db: boolean;
+  bot: boolean;
+  uptime?: number;
+  timestamp?: string;
+}
+
 export interface AdminAccountsSummary {
   total_accounts: number;
   pro_count: number;
@@ -376,6 +384,8 @@ export interface AdminAccountsSummary {
   countries?: string[];
   active_keepalive_count?: number;
   dormant_count?: number;
+  exempt_count?: number;
+  valid_token_count?: number;
   bot_keepalive_enforced?: boolean;
 }
 

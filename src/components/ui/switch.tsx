@@ -21,6 +21,7 @@ const Switch = React.forwardRef<HTMLButtonElement, SwitchProps>(
         type="button"
         role="switch"
         aria-checked={checked}
+        data-state={checked ? "checked" : "unchecked"}
         ref={ref}
         disabled={disabled}
         onClick={handleClick}

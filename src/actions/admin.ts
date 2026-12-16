@@ -35,6 +35,7 @@ import type {
   AdminAnnouncementsListResponse,
   AdminCreateAnnouncementInput,
   AdminUpdateAnnouncementInput,
+  SystemHealthStatus,
 } from "@/types/api";
 
 const ADMIN_COOKIE_NAME = "tophub_admin_token";
@@ -91,6 +92,12 @@ export async function adminLogoutAction(): Promise<{ success: boolean }> {
   const cookieStore = cookies();
   cookieStore.delete(ADMIN_COOKIE_NAME);
   return { success: true };
+}
+
+export async function getAdminHealthAction(): Promise<ApiResponse<SystemHealthStatus>> {
+  const auth = getAdminTokenOrUnauthorized<SystemHealthStatus>();
+  if ("errorResponse" in auth) return auth.errorResponse;
+  return apiClient.getHealth();
 }
 
 export async function getAdminAccountsAction(query?: {
