@@ -17,6 +17,10 @@ describe("Phase 1 Admin Dashboard MD3 & Theme Hygiene", () => {
     "src/components/dashboard/admin/accounts-table.tsx",
     "src/components/dashboard/admin/accounts-mobile-list.tsx",
     "src/components/dashboard/admin/tab-accounts.tsx",
+    "src/components/dashboard/admin/tab-system-params.tsx",
+    "src/components/dashboard/admin/tab-proxies.tsx",
+    "src/components/dashboard/admin/tab-whale-analytics.tsx",
+    "src/components/dashboard/admin/tab-announcements.tsx",
     "src/components/dashboard/admin-manager.tsx",
   ];
 
@@ -32,6 +36,10 @@ describe("Phase 1 Admin Dashboard MD3 & Theme Hygiene", () => {
     "src/components/dashboard/admin/accounts-table.tsx",
     "src/components/dashboard/admin/accounts-mobile-list.tsx",
     "src/components/dashboard/admin/tab-accounts.tsx",
+    "src/components/dashboard/admin/tab-system-params.tsx",
+    "src/components/dashboard/admin/tab-proxies.tsx",
+    "src/components/dashboard/admin/tab-whale-analytics.tsx",
+    "src/components/dashboard/admin/tab-announcements.tsx",
     "src/components/dashboard/admin-manager.tsx",
   ];
 

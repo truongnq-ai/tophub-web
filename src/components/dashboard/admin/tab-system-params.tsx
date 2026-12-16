@@ -1,21 +1,29 @@
 "use client";
 
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   SlidersHorizontal,
   Plus,
   Pencil,
   Trash2,
-  RefreshCw,
   Search,
   CheckCircle2,
   XCircle,
+  ShieldAlert,
+  Lock,
 } from "lucide-react";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
+import { Switch } from "@/components/ui/switch";
 import {
   Dialog,
   DialogContent,
@@ -33,6 +41,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { TableContainer, TableSkeletonRows } from "@/components/ui/table-loader";
+import { useIsMobile } from "@/hooks/use-is-mobile";
 import {
   getAdminSystemParamsAction,
   createAdminSystemParamAction,
@@ -43,10 +52,57 @@ import type { AdminSystemParamItem } from "./types";
 
 interface TabSystemParamsProps {
   onParamsCountChange?: (count: number) => void;
+  refreshSignal?: number;
 }
 
-export function TabSystemParams({ onParamsCountChange }: TabSystemParamsProps = {}) {
+const CORE_FLAG_META = [
+  {
+    code: "BOT_KEEPALIVE_ENFORCED",
+    title: "Siết Keep-Alive 7 ngày",
+    onDesc:
+      "Đang siết (Enforced): tài khoản Free quá 7 ngày không ghé web sẽ tạm dừng auto để dành proxy cho acc Active.",
+    offDesc:
+      "Đang đo đạc (Soft Launch): chỉ ghi nhận thời gian ghé web, chưa tạm dừng acc ngủ đông.",
+  },
+  {
+    code: "ANTI_CLONE_ENFORCED",
+    title: "Siết Anti-Clone Phase 3",
+    onDesc:
+      "Đang siết (Enforced): giới hạn tối đa 2 UID miễn phí mỗi trình duyệt & chặn đăng ký hàng loạt theo IP 7 ngày.",
+    offDesc:
+      "Đang đo đạc (Soft Launch): theo dõi telemetry chống clone, chưa chặn tạo UID mới.",
+  },
+] as const;
+
+type CoreFlagCode = (typeof CORE_FLAG_META)[number]["code"];
+
+interface PendingCoreToggle {
+  item: AdminSystemParamItem;
+  title: string;
+  nextChecked: boolean;
+}
+
+export function isProtectedSystemParamCode(code: string): boolean {
+  return /^(BOT_KEEPALIVE_|ANTI_CLONE_|TIER_)/.test(code.trim().toUpperCase());
+}
+
+function isParamEnabled(item: AdminSystemParamItem | undefined): boolean {
+  return (
+    Boolean(item) &&
+    item?.status === "ACTIVE" &&
+    item.value.trim().toLowerCase() === "true"
+  );
+}
+
+export function TabSystemParams({
+  onParamsCountChange,
+  refreshSignal,
+}: TabSystemParamsProps = {}) {
+  const isMobile = useIsMobile();
   const [items, setItems] = useState<AdminSystemParamItem[]>([]);
+  const [coreFlagMap, setCoreFlagMap] = useState<
+    Partial<Record<CoreFlagCode, AdminSystemParamItem>>
+  >({});
   const [groups, setGroups] = useState<string[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -55,9 +111,16 @@ export function TabSystemParams({ onParamsCountChange }: TabSystemParamsProps = 
   const [statusFilter, setStatusFilter] = useState("ALL");
   const [search, setSearch] = useState("");
 
-  // Modal state
+  // Quick control confirmation modal
+  const [pendingCoreToggle, setPendingCoreToggle] =
+    useState<PendingCoreToggle | null>(null);
+  const [togglingCore, setTogglingCore] = useState(false);
+
+  // Create / Edit modal state
   const [dialogOpen, setDialogOpen] = useState(false);
-  const [editingItem, setEditingItem] = useState<AdminSystemParamItem | null>(null);
+  const [editingItem, setEditingItem] = useState<AdminSystemParamItem | null>(
+    null
+  );
   const [formGroup, setFormGroup] = useState("PAYMENT_SYNC");
   const [formCode, setFormCode] = useState("");
   const [formValue, setFormValue] = useState("");
@@ -66,9 +129,13 @@ export function TabSystemParams({ onParamsCountChange }: TabSystemParamsProps = 
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
 
-  // Delete confirmation modal state (avoids native window.confirm)
-  const [deletingItem, setDeletingItem] = useState<AdminSystemParamItem | null>(null);
+  // Delete confirmation modal state
+  const [deletingItem, setDeletingItem] = useState<AdminSystemParamItem | null>(
+    null
+  );
   const [deleting, setDeleting] = useState(false);
+
+  const prevRefreshSignalRef = useRef(refreshSignal);
 
   const loadParams = useCallback(async () => {
     if (typeof getAdminSystemParamsAction !== "function") {
@@ -84,11 +151,22 @@ export function TabSystemParams({ onParamsCountChange }: TabSystemParamsProps = 
         search: search.trim() || undefined,
       });
       if (res?.success && res.data) {
-        setItems(res.data.items ?? []);
+        const fetched = res.data.items ?? [];
+        setItems(fetched);
         setGroups(res.data.groups ?? []);
-        onParamsCountChange?.((res.data.items ?? []).length);
+        onParamsCountChange?.(fetched.length);
+        setCoreFlagMap((prev) => {
+          const next = { ...prev };
+          for (const meta of CORE_FLAG_META) {
+            const match = fetched.find((it) => it.code === meta.code);
+            if (match) next[meta.code] = match;
+          }
+          return next;
+        });
       } else {
-        setError(res?.error?.message || "Không thể tải danh sách Tham Số Hệ Thống.");
+        setError(
+          res?.error?.message || "Không thể tải danh sách Tham Số Hệ Thống."
+        );
       }
     } catch {
       setError("Không thể tải danh sách Tham Số Hệ Thống.");
@@ -100,6 +178,16 @@ export function TabSystemParams({ onParamsCountChange }: TabSystemParamsProps = 
   useEffect(() => {
     void loadParams();
   }, [loadParams]);
+
+  useEffect(() => {
+    if (
+      refreshSignal !== undefined &&
+      refreshSignal !== prevRefreshSignalRef.current
+    ) {
+      prevRefreshSignalRef.current = refreshSignal;
+      void loadParams();
+    }
+  }, [refreshSignal, loadParams]);
 
   const openCreateModal = () => {
     setEditingItem(null);
@@ -123,23 +211,38 @@ export function TabSystemParams({ onParamsCountChange }: TabSystemParamsProps = 
     setDialogOpen(true);
   };
 
+  const isEditingProtected = Boolean(
+    editingItem && isProtectedSystemParamCode(editingItem.code)
+  );
+
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     setSubmitting(true);
     setFormError(null);
 
-    const payload = {
-      group: formGroup.trim().toUpperCase(),
-      code: formCode.trim().toUpperCase(),
-      value: formValue.trim(),
-      description: formDescription.trim() || null,
-      status: formStatus,
-    };
+    const payload = isEditingProtected && editingItem
+      ? {
+          value: formValue.trim(),
+          description: formDescription.trim() || null,
+        }
+      : {
+          group: formGroup.trim().toUpperCase(),
+          code: formCode.trim().toUpperCase(),
+          value: formValue.trim(),
+          description: formDescription.trim() || null,
+          status: formStatus,
+        };
 
     try {
       const res = editingItem
         ? await updateAdminSystemParamAction(editingItem.id, payload)
-        : await createAdminSystemParamAction(payload);
+        : await createAdminSystemParamAction({
+            group: formGroup.trim().toUpperCase(),
+            code: formCode.trim().toUpperCase(),
+            value: formValue.trim(),
+            description: formDescription.trim() || null,
+            status: formStatus,
+          });
 
       if (!res?.success) {
         setFormError(res?.error?.message || "Không thể lưu tham số hệ thống.");
@@ -154,21 +257,64 @@ export function TabSystemParams({ onParamsCountChange }: TabSystemParamsProps = 
   };
 
   const handleToggleStatus = async (item: AdminSystemParamItem) => {
+    if (isProtectedSystemParamCode(item.code)) return;
+    setError(null);
     const nextStatus = item.status === "ACTIVE" ? "INACTIVE" : "ACTIVE";
-    const res = await updateAdminSystemParamAction(item.id, { status: nextStatus });
+    const res = await updateAdminSystemParamAction(item.id, {
+      status: nextStatus,
+    });
     if (res?.success) {
       await loadParams();
+    } else {
+      setError(
+        res?.error?.message || "Không thể cập nhật trạng thái tham số hệ thống."
+      );
+    }
+  };
+
+  const handleConfirmCoreToggle = async () => {
+    if (!pendingCoreToggle) return;
+    setTogglingCore(true);
+    setError(null);
+    const nextVal = pendingCoreToggle.nextChecked ? "true" : "false";
+    try {
+      const res = await updateAdminSystemParamAction(pendingCoreToggle.item.id, {
+        value: nextVal,
+        status: "ACTIVE",
+      });
+      if (!res?.success) {
+        setError(
+          res?.error?.message || "Không thể thay đổi chế độ vận hành hệ thống."
+        );
+        return;
+      }
+      const code = pendingCoreToggle.item.code as CoreFlagCode;
+      setCoreFlagMap((prev) => ({
+        ...prev,
+        [code]: {
+          ...pendingCoreToggle.item,
+          value: nextVal,
+          status: "ACTIVE",
+        },
+      }));
+      setPendingCoreToggle(null);
+      await loadParams();
+    } finally {
+      setTogglingCore(false);
     }
   };
 
   const handleConfirmDelete = async () => {
-    if (!deletingItem) return;
+    if (!deletingItem || isProtectedSystemParamCode(deletingItem.code)) return;
     setDeleting(true);
+    setError(null);
     try {
       const res = await deleteAdminSystemParamAction(deletingItem.id);
       if (res?.success) {
         setDeletingItem(null);
         await loadParams();
+      } else {
+        setError(res?.error?.message || "Không thể xóa tham số hệ thống.");
       }
     } finally {
       setDeleting(false);
@@ -177,35 +323,100 @@ export function TabSystemParams({ onParamsCountChange }: TabSystemParamsProps = 
 
   return (
     <div className="space-y-6">
-      <Card className="border-slate-800 bg-slate-900/60">
-        <CardHeader className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 pb-4">
-          <div>
-            <CardTitle className="flex items-center gap-2 text-lg text-white">
-              <SlidersHorizontal className="h-5 w-5 text-amber-400" />
+      {/* Quick Operations Control Block */}
+      <Card className="border-border bg-card shadow-sm">
+        <CardHeader className="pb-3">
+          <CardTitle className="flex items-center gap-2 text-base sm:text-lg font-heading text-foreground">
+            <ShieldAlert className="h-5 w-5 text-amber-600 dark:text-amber-400 shrink-0" />
+            Cấu Hình Vận Hành Nhanh (Keep-Alive &amp; Anti-Clone)
+          </CardTitle>
+          <CardDescription className="text-xs sm:text-sm text-muted-foreground">
+            Bật/tắt các công tắc sinh tử của hệ thống qua hộp thoại xác nhận an toàn. Tham số lõi được khóa xóa nhanh để tránh sự cố vận hành.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+          {CORE_FLAG_META.map((meta) => {
+            const param = coreFlagMap[meta.code];
+            const checked = isParamEnabled(param);
+            return (
+              <div
+                key={meta.code}
+                className="flex items-start justify-between gap-4 rounded-xl bg-muted/45 dark:bg-muted/25 p-4"
+              >
+                <div className="min-w-0 space-y-1.5">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-sm font-bold font-heading text-foreground">
+                      {meta.title}
+                    </span>
+                    <Badge
+                      variant="outline"
+                      className={
+                        !param
+                          ? "border-border bg-muted text-muted-foreground text-xs"
+                          : checked
+                            ? "border-emerald-500/35 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 text-xs font-semibold"
+                            : "border-amber-500/35 bg-amber-500/15 text-amber-700 dark:text-amber-300 text-xs font-semibold"
+                      }
+                    >
+                      {!param
+                        ? "Chưa cấu hình"
+                        : checked
+                          ? "Enforced (Đang siết)"
+                          : "Soft Launch (Đo đạc)"}
+                    </Badge>
+                  </div>
+                  <div className="text-xs font-mono text-muted-foreground">
+                    {meta.code}
+                  </div>
+                  <p className="text-xs leading-relaxed text-muted-foreground">
+                    {checked ? meta.onDesc : meta.offDesc}
+                  </p>
+                </div>
+
+                <div className="shrink-0 pt-0.5 min-h-[44px] flex items-center">
+                  <Switch
+                    aria-label={`Bật/tắt ${meta.code}`}
+                    checked={checked}
+                    disabled={!param || loading}
+                    className={checked ? "!bg-emerald-500" : ""}
+                    onCheckedChange={(nextChecked) => {
+                      if (!param) return;
+                      setPendingCoreToggle({
+                        item: param,
+                        title: meta.title,
+                        nextChecked,
+                      });
+                    }}
+                  />
+                </div>
+              </div>
+            );
+          })}
+        </CardContent>
+      </Card>
+
+      {/* Main System Params Table / Mobile List */}
+      <Card className="border-border bg-card shadow-sm">
+        <CardHeader className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 pb-4 border-b border-border/60">
+          <div className="min-w-0 space-y-1">
+            <CardTitle className="flex items-center gap-2 text-lg sm:text-xl font-heading text-foreground">
+              <SlidersHorizontal className="h-5 w-5 text-amber-600 dark:text-amber-400 shrink-0" />
               Tham Số Hệ Thống (MySQL + Redis Write-Through Cache)
             </CardTitle>
-            <CardDescription className="text-slate-400 mt-1">
+            <CardDescription className="text-xs sm:text-sm text-muted-foreground">
               Mọi thay đổi được lưu vào MySQL và đồng bộ tức thời sang Redis Hash{" "}
-              <code className="text-amber-300">tophub:system_params</code> mà không cần khởi động lại Bot.
+              <code className="rounded bg-muted px-1.5 py-0.5 font-mono text-xs text-amber-700 dark:text-amber-300">
+                tophub:system_params
+              </code>{" "}
+              mà không cần khởi động lại Bot.
             </CardDescription>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 shrink-0">
             <Button
               type="button"
-              variant="outline"
-              size="sm"
-              onClick={() => void loadParams()}
-              className="border-slate-700 bg-slate-800/70 text-slate-200"
-            >
-              <RefreshCw className={`h-4 w-4 mr-1.5 ${loading ? "animate-spin" : ""}`} />
-              Làm mới
-            </Button>
-            <Button
-              type="button"
-              size="sm"
               onClick={openCreateModal}
-              className="bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold"
+              className="min-h-[44px] sm:min-h-[40px] bg-amber-500 hover:bg-amber-600 text-zinc-950 font-bold text-xs cursor-pointer"
             >
               <Plus className="h-4 w-4 mr-1.5" />
               Thêm tham số
@@ -213,15 +424,15 @@ export function TabSystemParams({ onParamsCountChange }: TabSystemParamsProps = 
           </div>
         </CardHeader>
 
-        <CardContent>
-          <div className="flex flex-wrap items-center gap-2 mb-4">
+        <CardContent className="pt-4">
+          <div className="flex flex-wrap items-center gap-2.5 mb-4">
             <div className="relative w-full sm:w-64">
-              <Search className="h-3.5 w-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+              <Search className="h-4 w-4 text-muted-foreground absolute left-3 top-1/2 -translate-y-1/2" />
               <Input
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="Tìm mã code, nhóm, mô tả..."
-                className="pl-8 h-8 text-xs bg-slate-950 border-slate-800 text-slate-100"
+                className="pl-9 min-h-[44px] sm:min-h-[40px] text-base sm:text-sm bg-background border-border text-foreground"
               />
             </div>
 
@@ -229,7 +440,7 @@ export function TabSystemParams({ onParamsCountChange }: TabSystemParamsProps = 
               aria-label="Lọc theo nhóm tham số"
               value={groupFilter}
               onChange={(e) => setGroupFilter(e.target.value)}
-              className="h-8 rounded-md border border-slate-800 bg-slate-950 px-2.5 text-xs text-slate-200"
+              className="min-h-[44px] sm:min-h-[40px] rounded-md border border-border bg-background px-3 text-sm sm:text-xs text-foreground"
             >
               <option value="ALL">Tất cả nhóm (Group)</option>
               {groups.map((g) => (
@@ -243,7 +454,7 @@ export function TabSystemParams({ onParamsCountChange }: TabSystemParamsProps = 
               aria-label="Lọc theo trạng thái tham số"
               value={statusFilter}
               onChange={(e) => setStatusFilter(e.target.value)}
-              className="h-8 rounded-md border border-slate-800 bg-slate-950 px-2.5 text-xs text-slate-200"
+              className="min-h-[44px] sm:min-h-[40px] rounded-md border border-border bg-background px-3 text-sm sm:text-xs text-foreground"
             >
               <option value="ALL">Mọi trạng thái</option>
               <option value="ACTIVE">ACTIVE (Đang kích hoạt)</option>
@@ -252,154 +463,321 @@ export function TabSystemParams({ onParamsCountChange }: TabSystemParamsProps = 
           </div>
 
           {error && (
-            <div className="mb-4 rounded-lg border border-rose-500/40 bg-rose-500/10 p-3 text-xs text-rose-300">
+            <div
+              role="alert"
+              className="mb-4 rounded-xl border border-rose-500/40 bg-rose-500/10 p-3 text-xs font-medium text-rose-700 dark:text-rose-300"
+            >
               {error}
             </div>
           )}
 
-          <TableContainer
-            isOverlayLoading={loading && items.length > 0}
-            overlayLabel="Đang tải cấu hình tham số..."
-            className="rounded-xl border border-slate-800"
-          >
-            <div className="overflow-x-auto">
-              <Table>
-                <TableHeader className="bg-slate-950/80">
-                  <TableRow className="border-slate-800">
-                    <TableHead className="text-slate-400">Nhóm (Group)</TableHead>
-                    <TableHead className="text-slate-400">Mã Tham Số (Code)</TableHead>
-                    <TableHead className="text-slate-400">Giá Trị (Value)</TableHead>
-                    <TableHead className="text-slate-400">Ý Nghĩa / Mô Tả</TableHead>
-                    <TableHead className="text-slate-400">Trạng Thái</TableHead>
-                    <TableHead className="text-right text-slate-400">Thao Tác</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {loading && items.length === 0 ? (
-                    <TableSkeletonRows rows={5} columns={6} />
-                  ) : items.length === 0 ? (
-                    <TableRow>
-                      <TableCell colSpan={6} className="py-8 text-center text-sm text-slate-400">
-                        Chưa có tham số nào khớp bộ lọc.
-                      </TableCell>
-                    </TableRow>
-                  ) : (
-                    items.map((item) => (
-                    <TableRow key={item.id} className="border-slate-800/70 hover:bg-slate-800/40">
-                      <TableCell>
-                        <Badge
-                          variant="outline"
-                          className="border-amber-500/30 bg-amber-500/10 text-amber-300 font-mono text-[11px]"
-                        >
-                          {item.group}
-                        </Badge>
-                      </TableCell>
-                      <TableCell className="font-mono text-xs font-bold text-white">
-                        {item.code}
-                      </TableCell>
-                      <TableCell>
-                        <code className="rounded bg-slate-950 border border-slate-800 px-2 py-0.5 text-xs font-bold text-emerald-300">
-                          {item.value}
-                        </code>
-                      </TableCell>
-                      <TableCell className="text-xs text-slate-300 max-w-md">
-                        {item.description || "--"}
-                      </TableCell>
-                      <TableCell>
+          {isMobile ? (
+            <div className="divide-y divide-border/60">
+              {loading && items.length === 0 ? (
+                <div className="py-8 text-center text-sm text-muted-foreground">
+                  Đang tải cấu hình tham số...
+                </div>
+              ) : items.length === 0 ? (
+                <div className="py-8 text-center text-sm text-muted-foreground">
+                  Chưa có tham số nào khớp bộ lọc.
+                </div>
+              ) : (
+                items.map((item) => {
+                  const isProtected = isProtectedSystemParamCode(item.code);
+                  return (
+                    <div key={item.id} className="py-3.5 space-y-2.5">
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0 space-y-1">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <Badge
+                              variant="outline"
+                              className="border-amber-500/35 bg-amber-500/15 text-amber-700 dark:text-amber-300 font-mono text-xs"
+                            >
+                              {item.group}
+                            </Badge>
+                            {isProtected && (
+                              <Badge
+                                variant="outline"
+                                className="border-border bg-muted text-muted-foreground text-xs gap-1"
+                              >
+                                <Lock className="h-3 w-3" />
+                                Lõi
+                              </Badge>
+                            )}
+                          </div>
+                          <div className="font-mono text-sm font-bold text-foreground break-all">
+                            {item.code}
+                          </div>
+                        </div>
                         <button
                           type="button"
+                          disabled={isProtected}
                           onClick={() => void handleToggleStatus(item)}
-                          className="inline-flex items-center gap-1 text-xs"
+                          title={
+                            isProtected
+                              ? "Tham số lõi — dùng Chỉnh sửa hoặc Công tắc vận hành nhanh"
+                              : "Bật/tắt trạng thái"
+                          }
+                          className="min-h-[44px] inline-flex items-center shrink-0 disabled:opacity-75 disabled:cursor-not-allowed"
                         >
                           {item.status === "ACTIVE" ? (
-                            <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 border border-emerald-500/35 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-300">
-                              <CheckCircle2 className="h-3 w-3" />
+                            <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 border border-emerald-500/35 px-2.5 py-1 text-xs font-semibold text-emerald-700 dark:text-emerald-300">
+                              <CheckCircle2 className="h-3.5 w-3.5" />
                               ACTIVE
                             </span>
                           ) : (
-                            <span className="inline-flex items-center gap-1 rounded-full bg-slate-800 border border-slate-700 px-2.5 py-0.5 text-[11px] font-semibold text-slate-400">
-                              <XCircle className="h-3 w-3" />
+                            <span className="inline-flex items-center gap-1 rounded-full bg-muted border border-border px-2.5 py-1 text-xs font-semibold text-muted-foreground">
+                              <XCircle className="h-3.5 w-3.5" />
                               INACTIVE
                             </span>
                           )}
                         </button>
-                      </TableCell>
-                      <TableCell className="text-right">
-                        <div className="inline-flex items-center gap-1.5">
-                          <Button
-                            type="button"
-                            size="icon"
-                            variant="ghost"
-                            onClick={() => openEditModal(item)}
-                            title="Chỉnh sửa tham số"
-                            className="h-7 w-7 text-slate-300 hover:text-amber-300"
-                          >
-                            <Pencil className="h-3.5 w-3.5" />
-                          </Button>
-                          <Button
-                            type="button"
-                            size="icon"
-                            variant="ghost"
-                            onClick={() => setDeletingItem(item)}
-                            title="Xóa tham số"
-                            className="h-7 w-7 text-slate-400 hover:text-rose-400"
-                          >
-                            <Trash2 className="h-3.5 w-3.5" />
-                          </Button>
+                      </div>
+
+                      <div className="rounded-lg bg-muted/45 px-3 py-2">
+                        <div className="text-xs text-muted-foreground">
+                          Giá trị hiện tại
                         </div>
-                      </TableCell>
+                        <code className="font-mono text-sm font-bold text-emerald-700 dark:text-emerald-300 break-all">
+                          {item.value}
+                        </code>
+                      </div>
+
+                      <p className="text-xs text-muted-foreground leading-relaxed">
+                        {item.description || "--"}
+                      </p>
+
+                      <div className="flex items-center gap-2 pt-1">
+                        <Button
+                          type="button"
+                          variant="outline"
+                          onClick={() => openEditModal(item)}
+                          title="Chỉnh sửa tham số"
+                          className="flex-1 min-h-[44px] text-xs font-semibold cursor-pointer"
+                        >
+                          <Pencil className="h-4 w-4 mr-1.5" />
+                          Chỉnh sửa
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          disabled={isProtected}
+                          onClick={() => setDeletingItem(item)}
+                          title={
+                            isProtected
+                              ? "Tham số lõi hệ thống — không thể xóa"
+                              : "Xóa tham số"
+                          }
+                          className="min-h-[44px] min-w-[44px] text-rose-600 dark:text-rose-400 disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed"
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </Button>
+                      </div>
+                    </div>
+                  );
+                })
+              )}
+            </div>
+          ) : (
+            <TableContainer
+              isOverlayLoading={loading && items.length > 0}
+              overlayLabel="Đang tải cấu hình tham số..."
+              className="rounded-xl border border-border"
+            >
+              <div className="overflow-x-auto">
+                <Table>
+                  <TableHeader className="bg-muted/50">
+                    <TableRow className="border-border">
+                      <TableHead className="text-muted-foreground text-xs font-heading font-bold">
+                        Nhóm (Group)
+                      </TableHead>
+                      <TableHead className="text-muted-foreground text-xs font-heading font-bold">
+                        Mã Tham Số (Code)
+                      </TableHead>
+                      <TableHead className="text-muted-foreground text-xs font-heading font-bold">
+                        Giá Trị (Value)
+                      </TableHead>
+                      <TableHead className="text-muted-foreground text-xs font-heading font-bold">
+                        Ý Nghĩa / Mô Tả
+                      </TableHead>
+                      <TableHead className="text-muted-foreground text-xs font-heading font-bold">
+                        Trạng Thái
+                      </TableHead>
+                      <TableHead className="text-right text-muted-foreground text-xs font-heading font-bold">
+                        Thao Tác
+                      </TableHead>
                     </TableRow>
-                  ))
-                )}
-              </TableBody>
-            </Table>
-          </div>
-        </TableContainer>
+                  </TableHeader>
+                  <TableBody>
+                    {loading && items.length === 0 ? (
+                      <TableSkeletonRows rows={5} columns={6} />
+                    ) : items.length === 0 ? (
+                      <TableRow>
+                        <TableCell
+                          colSpan={6}
+                          className="py-8 text-center text-sm text-muted-foreground"
+                        >
+                          Chưa có tham số nào khớp bộ lọc.
+                        </TableCell>
+                      </TableRow>
+                    ) : (
+                      items.map((item) => {
+                        const isProtected = isProtectedSystemParamCode(
+                          item.code
+                        );
+                        return (
+                          <TableRow
+                            key={item.id}
+                            className="border-border/70 hover:bg-muted/40"
+                          >
+                            <TableCell>
+                              <Badge
+                                variant="outline"
+                                className="border-amber-500/35 bg-amber-500/15 text-amber-700 dark:text-amber-300 font-mono text-xs"
+                              >
+                                {item.group}
+                              </Badge>
+                            </TableCell>
+                            <TableCell className="font-mono text-xs font-bold text-foreground">
+                              <div className="inline-flex items-center gap-1.5">
+                                <span>{item.code}</span>
+                                {isProtected && (
+                                  <Lock
+                                    className="h-3.5 w-3.5 text-muted-foreground"
+                                    aria-label="Tham số lõi được bảo vệ"
+                                  />
+                                )}
+                              </div>
+                            </TableCell>
+                            <TableCell>
+                              <code className="rounded bg-muted border border-border px-2 py-0.5 text-xs font-bold text-emerald-700 dark:text-emerald-300">
+                                {item.value}
+                              </code>
+                            </TableCell>
+                            <TableCell className="text-xs text-muted-foreground max-w-md">
+                              {item.description || "--"}
+                            </TableCell>
+                            <TableCell>
+                              <button
+                                type="button"
+                                disabled={isProtected}
+                                onClick={() => void handleToggleStatus(item)}
+                                title={
+                                  isProtected
+                                    ? "Tham số lõi — dùng Chỉnh sửa hoặc Công tắc vận hành nhanh"
+                                    : "Nhấn để bật/tắt trạng thái"
+                                }
+                                className="inline-flex items-center gap-1 text-xs cursor-pointer disabled:opacity-80 disabled:cursor-not-allowed"
+                              >
+                                {item.status === "ACTIVE" ? (
+                                  <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 border border-emerald-500/35 px-2.5 py-0.5 text-xs font-semibold text-emerald-700 dark:text-emerald-300">
+                                    <CheckCircle2 className="h-3.5 w-3.5" />
+                                    ACTIVE
+                                  </span>
+                                ) : (
+                                  <span className="inline-flex items-center gap-1 rounded-full bg-muted border border-border px-2.5 py-0.5 text-xs font-semibold text-muted-foreground">
+                                    <XCircle className="h-3.5 w-3.5" />
+                                    INACTIVE
+                                  </span>
+                                )}
+                              </button>
+                            </TableCell>
+                            <TableCell className="text-right">
+                              <div className="inline-flex items-center gap-1.5">
+                                <Button
+                                  type="button"
+                                  size="icon"
+                                  variant="ghost"
+                                  onClick={() => openEditModal(item)}
+                                  title="Chỉnh sửa tham số"
+                                  className="h-9 w-9 text-muted-foreground hover:text-amber-600 dark:hover:text-amber-300 cursor-pointer"
+                                >
+                                  <Pencil className="h-4 w-4" />
+                                </Button>
+                                <Button
+                                  type="button"
+                                  size="icon"
+                                  variant="ghost"
+                                  disabled={isProtected}
+                                  onClick={() => setDeletingItem(item)}
+                                  title={
+                                    isProtected
+                                      ? "Tham số lõi hệ thống — không thể xóa"
+                                      : "Xóa tham số"
+                                  }
+                                  className="h-9 w-9 text-muted-foreground hover:text-rose-600 dark:hover:text-rose-400 disabled:opacity-35 cursor-pointer disabled:cursor-not-allowed"
+                                >
+                                  <Trash2 className="h-4 w-4" />
+                                </Button>
+                              </div>
+                            </TableCell>
+                          </TableRow>
+                        );
+                      })
+                    )}
+                  </TableBody>
+                </Table>
+              </div>
+            </TableContainer>
+          )}
         </CardContent>
       </Card>
 
+      {/* Create / Edit Param Dialog */}
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
-        <DialogContent className="bg-slate-950 border-slate-800 text-slate-100 sm:max-w-md">
+        <DialogContent className="bg-card border-border text-foreground sm:max-w-md">
           <DialogHeader>
-            <DialogTitle className="text-white">
-              {editingItem ? "Cập Nhật Tham Số Hệ Thống" : "Thêm Tham Số Hệ Thống Mới"}
+            <DialogTitle className="text-foreground font-heading">
+              {editingItem
+                ? "Cập Nhật Tham Số Hệ Thống"
+                : "Thêm Tham Số Hệ Thống Mới"}
             </DialogTitle>
-            <DialogDescription className="text-slate-400 text-xs">
+            <DialogDescription className="text-muted-foreground text-xs">
               Cấu hình sẽ được lưu vào MySQL và đồng bộ ngay sang Redis.
             </DialogDescription>
           </DialogHeader>
 
           <form onSubmit={handleSave} className="space-y-4">
             {formError && (
-              <div className="rounded-lg border border-rose-500/40 bg-rose-500/10 p-2.5 text-xs text-rose-300">
+              <div className="rounded-lg border border-rose-500/40 bg-rose-500/10 p-2.5 text-xs text-rose-700 dark:text-rose-300">
                 {formError}
               </div>
             )}
 
-            <div className="grid grid-cols-2 gap-3">
+            {isEditingProtected && (
+              <div className="rounded-lg border border-amber-500/35 bg-amber-500/10 p-2.5 text-xs text-amber-700 dark:text-amber-300">
+                Tham số lõi hệ thống: Nhóm, Mã và Trạng thái được khóa để bảo toàn vận hành. Bạn vẫn có thể điều chỉnh Giá trị và Mô tả.
+              </div>
+            )}
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div className="space-y-1.5">
-                <Label htmlFor="param-group" className="text-xs text-slate-300">
+                <Label htmlFor="param-group" className="text-xs text-foreground">
                   Nhóm (Group)
                 </Label>
                 <Input
                   id="param-group"
                   value={formGroup}
+                  disabled={isEditingProtected}
                   onChange={(e) => setFormGroup(e.target.value.toUpperCase())}
                   placeholder="VD: PAYMENT_SYNC"
                   required
-                  className="bg-slate-900 border-slate-800 font-mono text-xs"
+                  className="min-h-[44px] sm:min-h-[40px] bg-background border-border font-mono text-sm sm:text-xs"
                 />
               </div>
 
               <div className="space-y-1.5">
-                <Label htmlFor="param-status" className="text-xs text-slate-300">
+                <Label htmlFor="param-status" className="text-xs text-foreground">
                   Trạng thái
                 </Label>
                 <select
                   id="param-status"
                   value={formStatus}
-                  onChange={(e) => setFormStatus(e.target.value as "ACTIVE" | "INACTIVE")}
-                  className="w-full h-9 rounded-md border border-slate-800 bg-slate-900 px-3 text-xs text-slate-100"
+                  disabled={isEditingProtected}
+                  onChange={(e) =>
+                    setFormStatus(e.target.value as "ACTIVE" | "INACTIVE")
+                  }
+                  className="w-full min-h-[44px] sm:min-h-[40px] rounded-md border border-border bg-background px-3 text-sm sm:text-xs text-foreground disabled:opacity-60"
                 >
                   <option value="ACTIVE">ACTIVE</option>
                   <option value="INACTIVE">INACTIVE</option>
@@ -408,21 +786,22 @@ export function TabSystemParams({ onParamsCountChange }: TabSystemParamsProps = 
             </div>
 
             <div className="space-y-1.5">
-              <Label htmlFor="param-code" className="text-xs text-slate-300">
+              <Label htmlFor="param-code" className="text-xs text-foreground">
                 Mã tham số (Code)
               </Label>
               <Input
                 id="param-code"
                 value={formCode}
+                disabled={isEditingProtected}
                 onChange={(e) => setFormCode(e.target.value.toUpperCase())}
                 placeholder="VD: STORE_POINT_TO_VND_RATE"
                 required
-                className="bg-slate-900 border-slate-800 font-mono text-xs"
+                className="min-h-[44px] sm:min-h-[40px] bg-background border-border font-mono text-sm sm:text-xs"
               />
             </div>
 
             <div className="space-y-1.5">
-              <Label htmlFor="param-value" className="text-xs text-slate-300">
+              <Label htmlFor="param-value" className="text-xs text-foreground">
                 Giá trị (Value)
               </Label>
               <Input
@@ -431,12 +810,12 @@ export function TabSystemParams({ onParamsCountChange }: TabSystemParamsProps = 
                 onChange={(e) => setFormValue(e.target.value)}
                 placeholder="VD: 250"
                 required
-                className="bg-slate-900 border-slate-800 font-mono text-xs"
+                className="min-h-[44px] sm:min-h-[40px] bg-background border-border font-mono text-sm sm:text-xs"
               />
             </div>
 
             <div className="space-y-1.5">
-              <Label htmlFor="param-desc" className="text-xs text-slate-300">
+              <Label htmlFor="param-desc" className="text-xs text-foreground">
                 Ý nghĩa / Mô tả
               </Label>
               <Input
@@ -444,16 +823,16 @@ export function TabSystemParams({ onParamsCountChange }: TabSystemParamsProps = 
                 value={formDescription}
                 onChange={(e) => setFormDescription(e.target.value)}
                 placeholder="Mô tả ý nghĩa và đơn vị của tham số..."
-                className="bg-slate-900 border-slate-800 text-xs"
+                className="min-h-[44px] sm:min-h-[40px] bg-background border-border text-sm sm:text-xs"
               />
             </div>
 
-            <DialogFooter>
+            <DialogFooter className="gap-2">
               <Button
                 type="button"
                 variant="outline"
                 onClick={() => setDialogOpen(false)}
-                className="border-slate-700 bg-slate-900 text-slate-300"
+                className="min-h-[44px] sm:min-h-[40px]"
               >
                 Hủy
               </Button>
@@ -461,7 +840,7 @@ export function TabSystemParams({ onParamsCountChange }: TabSystemParamsProps = 
                 type="submit"
                 loading={submitting}
                 loadingText="Đang lưu..."
-                className="bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold"
+                className="min-h-[44px] sm:min-h-[40px] bg-amber-500 hover:bg-amber-600 text-zinc-950 font-bold"
               >
                 Lưu tham số
               </Button>
@@ -470,38 +849,88 @@ export function TabSystemParams({ onParamsCountChange }: TabSystemParamsProps = 
         </DialogContent>
       </Dialog>
 
+      {/* Core Operational Flag Confirmation Dialog */}
+      <Dialog
+        open={Boolean(pendingCoreToggle)}
+        onOpenChange={(open) => {
+          if (!open) setPendingCoreToggle(null);
+        }}
+      >
+        <DialogContent className="bg-card border-border text-foreground sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle className="text-foreground font-heading">
+              Xác nhận đổi chế độ vận hành
+            </DialogTitle>
+            <DialogDescription className="text-muted-foreground text-xs leading-relaxed">
+              Bạn chuẩn bị chuyển{" "}
+              <strong className="font-mono text-amber-700 dark:text-amber-300">
+                {pendingCoreToggle?.item.code}
+              </strong>{" "}
+              ({pendingCoreToggle?.title}) sang trạng thái{" "}
+              <strong>
+                {pendingCoreToggle?.nextChecked ? "BẬT (true — Enforced)" : "TẮT (false — Soft Launch)"}
+              </strong>
+              . Thay đổi sẽ có hiệu lực ngay qua Redis Hash mà không cần restart Bot.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter className="gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setPendingCoreToggle(null)}
+              className="min-h-[44px] sm:min-h-[40px]"
+            >
+              Hủy
+            </Button>
+            <Button
+              type="button"
+              loading={togglingCore}
+              loadingText="Đang áp dụng..."
+              onClick={() => void handleConfirmCoreToggle()}
+              className="min-h-[44px] sm:min-h-[40px] bg-amber-500 hover:bg-amber-600 text-zinc-950 font-bold"
+            >
+              Xác nhận áp dụng
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Delete Confirmation Dialog */}
       <Dialog
         open={Boolean(deletingItem)}
         onOpenChange={(open) => {
           if (!open) setDeletingItem(null);
         }}
       >
-        <DialogContent className="bg-slate-950 border-slate-800 text-slate-100 sm:max-w-sm">
+        <DialogContent className="bg-card border-border text-foreground sm:max-w-sm">
           <DialogHeader>
-            <DialogTitle className="text-white">Xác nhận xóa tham số</DialogTitle>
-            <DialogDescription className="text-slate-400 text-xs">
+            <DialogTitle className="text-foreground font-heading">
+              Xác nhận xóa tham số
+            </DialogTitle>
+            <DialogDescription className="text-muted-foreground text-xs">
               Bạn có chắc chắn muốn xóa tham số{" "}
-              <strong className="text-amber-300 font-mono">
+              <strong className="text-amber-700 dark:text-amber-300 font-mono">
                 [{deletingItem?.group}] {deletingItem?.code}
               </strong>{" "}
               khỏi MySQL và Redis không?
             </DialogDescription>
           </DialogHeader>
-          <DialogFooter>
+          <DialogFooter className="gap-2">
             <Button
               type="button"
               variant="outline"
               onClick={() => setDeletingItem(null)}
-              className="border-slate-700 bg-slate-900 text-slate-300"
+              className="min-h-[44px] sm:min-h-[40px]"
             >
               Hủy
             </Button>
             <Button
               type="button"
+              variant="destructive"
               loading={deleting}
               loadingText="Đang xóa..."
               onClick={() => void handleConfirmDelete()}
-              className="bg-rose-600 hover:bg-rose-700 text-white font-bold"
+              className="min-h-[44px] sm:min-h-[40px] font-bold"
             >
               Xác nhận xóa
             </Button>
