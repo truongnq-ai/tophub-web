@@ -347,7 +347,9 @@ export function TabAccounts({
         (filterToken === "EXPIRED" && acc.token_status !== "VALID");
 
       const effectiveActivity =
-        acc.active_plan === "PRO" ? "ACTIVE" : (acc.activity_status ?? "ACTIVE");
+        acc.active_plan === "PRO" || acc.keepalive_exempt
+          ? "ACTIVE"
+          : (acc.activity_status ?? "ACTIVE");
       const matchesActivity =
         filterActivityStatus === "ALL" || effectiveActivity === filterActivityStatus;
 
@@ -864,6 +866,25 @@ export function TabAccounts({
                             <span className="inline-flex items-center rounded-md border border-emerald-500/25 bg-emerald-500/10 px-2 py-0.5 text-xs font-semibold text-emerald-600 dark:text-emerald-400">
                               PRO 24/7
                             </span>
+                            {acc.last_web_active_at && (
+                              <p className="text-xs text-muted-foreground font-mono">
+                                {formatLocalizedDate(acc.last_web_active_at, "vi")}
+                              </p>
+                            )}
+                          </div>
+                        ) : acc.keepalive_exempt ? (
+                          <div className="space-y-0.5">
+                            <AdminTooltip
+                              content={
+                                acc.keepalive_exempt_reason === "ACTIVE_PAYER_30D"
+                                  ? "Miễn giữ nhịp 7 ngày: Active Payer nạp trong 30 ngày"
+                                  : "Miễn giữ nhịp 7 ngày: Hạng Dolphin+"
+                              }
+                            >
+                              <span className="inline-flex items-center rounded-md border border-sky-500/30 bg-sky-500/10 px-2 py-0.5 text-xs font-semibold text-sky-600 dark:text-sky-400 cursor-help">
+                                Hội viên 24/7
+                              </span>
+                            </AdminTooltip>
                             {acc.last_web_active_at && (
                               <p className="text-xs text-muted-foreground font-mono">
                                 {formatLocalizedDate(acc.last_web_active_at, "vi")}
