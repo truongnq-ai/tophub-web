@@ -332,6 +332,8 @@
       "dashboardTitle": "Năng Lượng Bot 7 Ngày",
       "proExemptBadge": "PRO 24/7 — Miễn giới hạn 7 ngày",
       "proExemptDesc": "Tài khoản PRO được ưu tiên tuyệt đối trên hàng đợi 09:05 và duy trì tự động hóa 24/7 không cần ghé web giữ nhịp.",
+      "memberExemptBadge": "Đặc quyền Hội viên — Bot 24/7 (Miễn ghé web 7 ngày)",
+      "memberExemptDesc": "Tài khoản hội viên được ưu tiên duy trì tự động hóa 24/7 không cần ghé web giữ nhịp hàng tuần.",
       "softLaunchBadge": "Đang theo dõi nhịp hoạt động",
       "enforcedBadge": "Đang kích hoạt giữ nhịp",
       "rechargedBadge": "Đã sạc đầy 7 ngày!",

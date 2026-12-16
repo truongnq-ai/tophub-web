@@ -332,6 +332,8 @@
       "dashboardTitle": "7-Day Bot Energy",
       "proExemptBadge": "PRO 24/7 — Exempt from 7-day limit",
       "proExemptDesc": "PRO accounts get top queue priority at 09:05 and stay active 24/7 without web check-in.",
+      "memberExemptBadge": "Member Privilege — 24/7 Bot (Exempt from 7-day limit)",
+      "memberExemptDesc": "Privileged member accounts maintain 24/7 automation without requiring weekly web check-ins.",
       "softLaunchBadge": "Activity Tracking Mode",
       "enforcedBadge": "Keep-Alive Active",
       "rechargedBadge": "Recharged to 7 days!",

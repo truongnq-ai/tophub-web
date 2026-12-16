@@ -349,6 +349,10 @@ export function UidControlDashboard({ account, initialActiveCodes }: UidControlD
               variant="dashboard"
               activePlan={activePlan}
               activityStatus={keepAliveStatus?.activity_status ?? statusData?.activity_status ?? "ACTIVE"}
+              keepAliveExempt={keepAliveStatus?.keepalive_exempt ?? statusData?.keepalive_exempt ?? false}
+              keepAliveExemptReason={
+                keepAliveStatus?.keepalive_exempt_reason ?? statusData?.keepalive_exempt_reason ?? null
+              }
               keepAliveExpiresAt={keepAliveStatus?.keepalive_expires_at ?? statusData?.keepalive_expires_at ?? null}
               keepAliveDays={keepAliveStatus?.bot_keepalive_days ?? statusData?.bot_keepalive_days ?? 7}
               enforced={keepAliveStatus?.bot_keepalive_enforced ?? statusData?.bot_keepalive_enforced ?? false}

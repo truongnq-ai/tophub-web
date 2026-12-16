@@ -102,6 +102,8 @@ export interface PlayerHeartbeatResponse {
   uid: string;
   activity_status: "ACTIVE" | "DORMANT";
   active_plan: "FREE" | "PRO" | string;
+  keepalive_exempt?: boolean;
+  keepalive_exempt_reason?: "PRO" | "VIP_TIER" | "ACTIVE_PAYER_30D" | null;
   last_web_active_at: string;
   keepalive_expires_at: string;
   dormant_at: string | null;
@@ -156,6 +158,8 @@ export interface PlayerStatusResponse {
   slot_released_at?: string | null;
   token_status: string;
   activity_status?: "ACTIVE" | "DORMANT";
+  keepalive_exempt?: boolean;
+  keepalive_exempt_reason?: "PRO" | "VIP_TIER" | "ACTIVE_PAYER_30D" | null;
   last_web_active_at?: string | null;
   keepalive_expires_at?: string | null;
   dormant_at?: string | null;
@@ -185,6 +189,8 @@ export interface AdminAccountItem {
   auto_checkin: boolean;
   token_status: string;
   activity_status?: "ACTIVE" | "DORMANT";
+  keepalive_exempt?: boolean;
+  keepalive_exempt_reason?: "PRO" | "VIP_TIER" | "ACTIVE_PAYER_30D" | null;
   last_web_active_at?: string | null;
   keepalive_expires_at?: string | null;
   dormant_at?: string | null;

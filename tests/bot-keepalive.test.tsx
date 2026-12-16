@@ -300,4 +300,52 @@ describe("Phase 2 Web Keep-Alive & Admin CRM", () => {
     const emptyCell = screen.getByText("Không tìm thấy tài khoản game nào").closest("td");
     expect(emptyCell?.getAttribute("colspan")).toBe("10");
   });
+
+  it("renders Member Privilege 24/7 badge without exposing VND/tier on BotKeepAliveBanner and shows Hội viên 24/7 in TabAccounts", async () => {
+    const { BotKeepAliveBanner } = await import("../src/components/home/bot-keepalive-banner");
+    const { unmount } = render(
+      <BotKeepAliveBanner
+        variant="dashboard"
+        activePlan="FREE"
+        activityStatus="ACTIVE"
+        keepAliveExempt
+        keepAliveExemptReason="VIP_TIER"
+        keepAliveExpiresAt="2026-12-23T02:00:00.000Z"
+        keepAliveDays={7}
+      />
+    );
+    const memberBanner = screen.getByTestId("bot-keepalive-member-exempt-banner");
+    expect(memberBanner).toBeDefined();
+    expect(screen.getByText(/memberExemptBadge/)).toBeDefined();
+    expect(screen.getByText(/memberExemptDesc/)).toBeDefined();
+    expect(screen.queryByText(/DOLPHIN|WHALE|VNĐ|5\.000\.000/i)).toBeNull();
+    unmount();
+
+    const { TabAccounts } = await import("../src/components/dashboard/admin/tab-accounts");
+    render(
+      <TabAccounts
+        accounts={[
+          {
+            id: "a-vip",
+            uid: "2500000000001",
+            nickname: "SilentDolphin",
+            server_id: "1001",
+            active_plan: "FREE",
+            ends_at: null,
+            auto_redeem: true,
+            auto_checkin: true,
+            token_status: "READY",
+            activity_status: "ACTIVE",
+            keepalive_exempt: true,
+            keepalive_exempt_reason: "VIP_TIER",
+            last_web_active_at: "2026-11-20T00:00:00.000Z",
+            created_at: "2026-10-01T00:00:00.000Z",
+          },
+        ]}
+        onToggle={vi.fn()}
+        updatingId={null}
+      />
+    );
+    expect(screen.getByText("Hội viên 24/7")).toBeDefined();
+  });
 });

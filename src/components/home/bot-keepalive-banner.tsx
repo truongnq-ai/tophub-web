@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import { useTranslations } from "next-intl";
-import { BatteryCharging, Crown, Zap, Sparkles } from "lucide-react";
+import { BatteryCharging, Crown, ShieldCheck, Zap, Sparkles } from "lucide-react";
 import { GameBroadcastBellIcon } from "@/components/home/announcement-game-icons";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
@@ -11,6 +11,8 @@ export interface BotKeepAliveBannerProps {
   variant: "guest" | "dashboard";
   activePlan?: string;
   activityStatus?: "ACTIVE" | "DORMANT";
+  keepAliveExempt?: boolean;
+  keepAliveExemptReason?: "PRO" | "VIP_TIER" | "ACTIVE_PAYER_30D" | null;
   keepAliveExpiresAt?: string | null;
   keepAliveDays?: number;
   enforced?: boolean;
@@ -25,6 +27,7 @@ export function BotKeepAliveBanner({
   variant,
   activePlan = "FREE",
   activityStatus = "ACTIVE",
+  keepAliveExempt = false,
   keepAliveExpiresAt = null,
   keepAliveDays = 7,
   enforced = false,
@@ -128,6 +131,29 @@ export function BotKeepAliveBanner({
               </Badge>
             </div>
             <p className="text-sm text-muted-foreground leading-relaxed">{t("proExemptDesc")}</p>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (keepAliveExempt) {
+    return (
+      <div
+        data-testid="bot-keepalive-member-exempt-banner"
+        className="p-4 sm:p-5 rounded-2xl border border-emerald-500/30 bg-emerald-500/10 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+      >
+        <div className="flex items-start gap-3">
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-500/20 border border-emerald-500/40 text-emerald-500">
+            <ShieldCheck className="h-5 w-5" />
+          </div>
+          <div className="space-y-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <Badge className="bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 border-emerald-500/30 text-xs font-bold">
+                {t("memberExemptBadge")}
+              </Badge>
+            </div>
+            <p className="text-sm text-muted-foreground leading-relaxed">{t("memberExemptDesc")}</p>
           </div>
         </div>
       </div>
