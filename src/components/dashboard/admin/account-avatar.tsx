@@ -53,7 +53,7 @@ export function AccountAvatar({
   const gradient = getGradient(nickname);
 
   const sizeClasses = {
-    sm: "h-7 w-7 text-[11px]",
+    sm: "h-8 w-8 text-xs",
     md: "h-8 w-8 text-xs",
     lg: "h-10 w-10 text-sm",
   }[size];

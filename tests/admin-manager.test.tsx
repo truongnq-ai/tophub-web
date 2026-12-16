@@ -280,16 +280,26 @@ const mockCreateAdminSystemParamAction = vi.fn().mockResolvedValue({
 });
 const mockUpdateAdminSystemParamAction = vi.fn().mockResolvedValue({ success: true, data: {} });
 const mockDeleteAdminSystemParamAction = vi.fn().mockResolvedValue({ success: true, data: { id: "sp-1" } });
+const mockGetAdminHealthAction = vi.fn().mockResolvedValue({
+  success: true,
+  data: {
+    status: "ok",
+    db: true,
+    bot: true,
+    uptime: 3600,
+  },
+});
 const mockGetAdminProxiesAction = vi.fn().mockResolvedValue({
   success: true,
   data: {
     items: [],
     settings: { allow_direct_fallback: false, min_interval_ms: 8000 },
-    pool: { total: 0, healthy: 0, cooling: 0, disabled: 0 },
+    pool: { total: 10, healthy: 10, cooling: 0, disabled: 0 },
   },
 });
 
 vi.mock("@/actions/admin", () => ({
+  getAdminHealthAction: (...args: any[]) => mockGetAdminHealthAction(...args),
   updateAdminAccountAction: (...args: any[]) => mockUpdateAdminAccountAction(...args),
   adminLogoutAction: () => mockAdminLogoutAction(),
   getAdminAccountsAction: (...args: any[]) => mockGetAdminAccountsAction(...args),
@@ -372,9 +382,12 @@ describe("AdminManager Component", () => {
 
     expect(screen.getByText("TopHub Control Center")).toBeDefined();
     expect(screen.getByText("ADMIN HUD")).toBeDefined();
+    expect(screen.getByText("Bot Engine: Live")).toBeDefined();
+    expect(screen.getByText("DB OK")).toBeDefined();
+    expect(screen.getByText("Proxy: 10/10")).toBeDefined();
     expect(screen.getByText("Tổng Tài Khoản")).toBeDefined();
-    expect(screen.getByText("Tài Khoản PRO")).toBeDefined();
-    expect(screen.getByText("Bot Tự Động")).toBeDefined();
+    expect(screen.getByText("Đặc Quyền 24/7")).toBeDefined();
+    expect(screen.getByText("Bot Hoạt Động (7d)")).toBeDefined();
     expect(screen.getByText("Giftcode Khả Dụng")).toBeDefined();
   });
 
@@ -761,12 +774,12 @@ describe("AdminManager Component", () => {
     });
 
     // Global DB summary metrics in top HUD cards and tab badges:
-    // Total accounts = 150, PRO = 85, Active bots = 142, Active codes = 12 (35 tổng), Failed redemptions = 7 lỗi, Total checkins = 300
+    // Total accounts = 150, PRO = 85, Active bots fallback = 142, Active codes = 12 (35 tổng), Failed redemptions = 7 lỗi, Total checkins = 300
     expect(screen.getAllByText("150").length).toBeGreaterThan(0);
-    expect(screen.getByText(/85 Pro/i)).toBeDefined();
+    expect(screen.getByText((_, el) => el?.tagName === "SPAN" && el?.textContent?.trim() === "85 PRO")).toBeDefined();
     expect(screen.getByText("142")).toBeDefined();
     expect(screen.getByText("12")).toBeDefined();
-    expect(screen.getByText("35 tổng")).toBeDefined();
+    expect(screen.getByText((_, el) => el?.tagName === "SPAN" && el?.textContent?.trim() === "35 tổng")).toBeDefined();
     expect(screen.getByText("7 lỗi")).toBeDefined();
     expect(screen.getByText("300")).toBeDefined();
 
@@ -909,5 +922,105 @@ describe("AdminManager Component", () => {
     expect(screen.getAllByText(/Phản Hồi Hệ Thống Game/i).length).toBeGreaterThan(0);
     expect(screen.getByText("This account is not eligible to claim the reward.")).toBeDefined();
     expect(screen.getAllByText(/CHƯA ĐỦ ĐK/i).length).toBeGreaterThan(0);
+  });
+
+  it("supports HEALTHY token filter inside Advanced Filter Popover, renders READY as 'Sẵn sàng', and applies emerald Switch color without detached ping dots", async () => {
+    const accountsWithReady: AdminAccountItem[] = [
+      ...mockAccounts,
+      {
+        id: "acc-ready",
+        uid: "2416358599361",
+        nickname: "Vincent",
+        server_id: "10945",
+        country: "VN",
+        active_plan: "FREE",
+        ends_at: null,
+        auto_redeem: true,
+        auto_checkin: true,
+        token_status: "READY",
+        activity_status: "ACTIVE",
+        last_web_active_at: "2026-12-16T06:00:00.000Z",
+        created_at: "2026-12-16T00:00:00.000Z",
+      },
+    ];
+
+    mockGetAdminAccountsAction.mockResolvedValue({ success: true, data: [] });
+    await renderAdminManager({ initialAccounts: accountsWithReady, locale: "vi" } as any);
+
+    // READY token status displays Vietnamese label 'Sẵn sàng'
+    expect(screen.getByText("Sẵn sàng")).toBeDefined();
+
+    // Checked switch gets emerald class and zero detached ping dots
+    const switches = screen.getAllByRole("switch");
+    expect(switches[0].className).toContain("bg-emerald-500");
+    expect(screen.queryByTestId("detached-ping-dot")).toBeNull();
+
+    // Open Advanced Filter Popover and select HEALTHY
+    const filterToggleBtn = screen.getByRole("button", { name: /Bộ lọc nâng cao/i });
+    await act(async () => {
+      fireEvent.click(filterToggleBtn);
+    });
+
+    const tokenSelect = screen.getByLabelText("Lọc theo trạng thái token");
+    await act(async () => {
+      fireEvent.change(tokenSelect, { target: { value: "HEALTHY" } });
+    });
+
+    expect(mockGetAdminAccountsAction).toHaveBeenCalledWith(
+      expect.objectContaining({ token_status: "HEALTHY" })
+    );
+    expect(screen.getByText("DragonSlayer")).toBeDefined();
+    expect(screen.getByText("Vincent")).toBeDefined();
+    expect(screen.queryByText("ShadowNinja")).toBeNull();
+  });
+
+  it("wires Status HUD to real /health + Proxy: X/Y click navigation, shows Active 7d (512) & Privileged (460) KPIs, and renders explicit initialLoadError", async () => {
+    mockGetAdminAccountsAction.mockResolvedValue({
+      success: false,
+      error: { code: "NETWORK_ERROR", message: "Máy chủ tạm gián đoạn" },
+    });
+    mockGetAdminHealthAction.mockResolvedValueOnce({
+      success: true,
+      data: { status: "error", db: false, bot: false },
+    });
+
+    await act(async () => {
+      render(
+        <AdminManager
+          initialAccounts={[]}
+          initialAccountsSummary={{
+            total_accounts: 1076,
+            pro_count: 0,
+            active_bots_count: 1073,
+            active_keepalive_count: 512,
+            dormant_count: 564,
+            exempt_count: 460,
+            valid_token_count: 1073,
+            bot_keepalive_enforced: true,
+            servers: ["10945"],
+          }}
+          initialLoadError="Máy chủ tạm gián đoạn"
+          locale="vi"
+        />
+      );
+    });
+
+    // Real /health offline state
+    expect(screen.getByText("Bot Engine: Offline")).toBeDefined();
+    expect(screen.getByText("DB Lỗi")).toBeDefined();
+    expect(screen.getByText("Máy chủ tạm gián đoạn")).toBeDefined();
+
+    // Real KPI metrics (512 active keepalive, 460 privileged 24/7, 1073 healthy tokens)
+    expect(screen.getAllByText("512").length).toBeGreaterThanOrEqual(2);
+    expect(screen.getAllByText("460").length).toBeGreaterThanOrEqual(2);
+    expect(screen.getByText((_, el) => el?.tagName === "SPAN" && el?.textContent?.trim() === "564 ngủ đông")).toBeDefined();
+    expect(screen.getByText((_, el) => el?.tagName === "SPAN" && el?.textContent?.trim() === "460 Hội viên")).toBeDefined();
+
+    // Click Proxy pill in Status HUD -> switches to proxies tab
+    const proxyHudBtn = screen.getByRole("button", { name: /Proxy: 10\/10/i });
+    await act(async () => {
+      fireEvent.click(proxyHudBtn);
+    });
+    expect(screen.getByText(/Proxy Pool gọi API game/i)).toBeDefined();
   });
 });

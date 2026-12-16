@@ -46,7 +46,7 @@ export function AdminPagination({
               value={pageSize}
               aria-label="Số dòng mỗi trang"
               onChange={(e) => onPageSizeChange(Number(e.target.value))}
-              className="h-8 px-2 rounded-md bg-muted/60 border border-border/60 text-foreground font-mono text-xs focus:outline-none focus:ring-1 focus:ring-primary/40 cursor-pointer"
+              className="h-11 sm:h-9 px-2.5 rounded-md bg-muted/60 border border-border/60 text-foreground font-mono text-xs focus:outline-none focus:ring-1 focus:ring-primary/40 cursor-pointer"
             >
               {pageSizeOptions.map((opt) => (
                 <option key={opt} value={opt}>
@@ -64,7 +64,7 @@ export function AdminPagination({
           size="icon"
           onClick={() => onPageChange(1)}
           disabled={currentPage <= 1}
-          className="h-8 w-8 min-h-[36px] min-w-[36px] sm:min-h-[32px] sm:min-w-[32px] border-border/60 text-muted-foreground hover:text-foreground"
+          className="h-11 w-11 sm:h-9 sm:w-9 border-border/60 text-muted-foreground hover:text-foreground cursor-pointer"
           title="Trang đầu"
         >
           <ChevronsLeft className="h-4 w-4" />
@@ -75,7 +75,7 @@ export function AdminPagination({
           size="icon"
           onClick={() => onPageChange(currentPage - 1)}
           disabled={currentPage <= 1}
-          className="h-8 w-8 min-h-[36px] min-w-[36px] sm:min-h-[32px] sm:min-w-[32px] border-border/60 text-muted-foreground hover:text-foreground"
+          className="h-11 w-11 sm:h-9 sm:w-9 border-border/60 text-muted-foreground hover:text-foreground cursor-pointer"
           title="Trang trước"
         >
           <ChevronLeft className="h-4 w-4" />
@@ -90,7 +90,7 @@ export function AdminPagination({
           size="icon"
           onClick={() => onPageChange(currentPage + 1)}
           disabled={currentPage >= totalPages}
-          className="h-8 w-8 min-h-[36px] min-w-[36px] sm:min-h-[32px] sm:min-w-[32px] border-border/60 text-muted-foreground hover:text-foreground"
+          className="h-11 w-11 sm:h-9 sm:w-9 border-border/60 text-muted-foreground hover:text-foreground cursor-pointer"
           title="Trang sau"
         >
           <ChevronRight className="h-4 w-4" />
@@ -101,7 +101,7 @@ export function AdminPagination({
           size="icon"
           onClick={() => onPageChange(totalPages)}
           disabled={currentPage >= totalPages}
-          className="h-8 w-8 min-h-[36px] min-w-[36px] sm:min-h-[32px] sm:min-w-[32px] border-border/60 text-muted-foreground hover:text-foreground"
+          className="h-11 w-11 sm:h-9 sm:w-9 border-border/60 text-muted-foreground hover:text-foreground cursor-pointer"
           title="Trang cuối"
         >
           <ChevronsRight className="h-4 w-4" />

@@ -203,20 +203,20 @@ export function buildAdminNavGroups(badges: AdminSidebarBadges): AdminNavGroupCo
 
 function getBadgeClasses(tone: AdminNavItemConfig["badgeTone"], isActive: boolean): string {
   if (tone === "rose") {
-    return "bg-rose-500/20 text-rose-300 border-rose-500/40";
+    return "bg-rose-500/15 text-rose-600 dark:text-rose-300 border-rose-500/35";
   }
   if (tone === "amber") {
-    return "bg-amber-500/20 text-amber-300 border-amber-500/40";
+    return "bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/35";
   }
   if (tone === "emerald") {
-    return "bg-emerald-500/20 text-emerald-300 border-emerald-500/40";
+    return "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/35";
   }
   if (tone === "purple") {
-    return "bg-purple-500/20 text-purple-300 border-purple-500/40";
+    return "bg-purple-500/15 text-purple-700 dark:text-purple-300 border-purple-500/35";
   }
   return isActive
-    ? "bg-amber-500/20 text-amber-200 border-amber-500/30"
-    : "bg-slate-800/90 text-slate-400 border-slate-700/70";
+    ? "bg-amber-500/15 text-amber-700 dark:text-amber-200 border-amber-500/35"
+    : "bg-muted text-muted-foreground border-border/70";
 }
 
 export function AdminSidebar({ activeTab, onSelectTab, badges }: AdminSidebarProps) {
@@ -260,13 +260,13 @@ export function AdminSidebar({ activeTab, onSelectTab, badges }: AdminSidebarPro
       {groups.map((group) => (
         <div key={group.groupId} className="space-y-1">
           {!collapsedMode ? (
-            <div className="px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-slate-400/90 flex items-center justify-between">
+            <div className="px-3 py-1 text-xs font-bold uppercase tracking-wider text-muted-foreground flex items-center justify-between">
               <span>{group.groupLabel}</span>
-              <span className="h-px flex-1 ml-2.5 bg-slate-800/80" />
+              <span className="h-px flex-1 ml-2.5 bg-border/60" />
             </div>
           ) : (
             <div
-              className="mx-auto my-1.5 h-px w-6 bg-slate-800"
+              className="mx-auto my-1.5 h-px w-6 bg-border"
               title={group.groupLabel}
             />
           )}
@@ -305,13 +305,13 @@ export function AdminSidebar({ activeTab, onSelectTab, badges }: AdminSidebarPro
                     onAfterSelect?.();
                   }}
                   className={cn(
-                    "group relative flex w-full items-center rounded-xl text-left text-sm font-medium transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500/60",
+                    "group relative flex w-full items-center rounded-xl text-left text-sm font-medium transition-all duration-150 cursor-pointer min-h-[44px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500/60",
                     collapsedMode
                       ? "justify-center px-2 py-2.5"
                       : "justify-between gap-2.5 px-3 py-2.5",
                     isActive
-                      ? "bg-gradient-to-r from-amber-500/15 via-amber-500/10 to-transparent text-amber-300 border border-amber-500/30 shadow-[inset_2px_0_0_0_rgba(245,158,11,0.9)]"
-                      : "text-slate-300 hover:bg-slate-800/60 hover:text-white border border-transparent"
+                      ? "bg-gradient-to-r from-amber-500/15 via-amber-500/10 to-transparent text-amber-700 dark:text-amber-300 border border-amber-500/30 shadow-[inset_2px_0_0_0_rgba(245,158,11,0.9)]"
+                      : "text-muted-foreground hover:bg-muted/70 hover:text-foreground border border-transparent"
                   )}
                 >
                   <span className="flex items-center gap-2.5 min-w-0">
@@ -319,8 +319,8 @@ export function AdminSidebar({ activeTab, onSelectTab, badges }: AdminSidebarPro
                       className={cn(
                         "h-4 w-4 shrink-0 transition-colors",
                         isActive
-                          ? "text-amber-400"
-                          : "text-slate-400 group-hover:text-slate-200"
+                          ? "text-amber-600 dark:text-amber-400"
+                          : "text-muted-foreground group-hover:text-foreground"
                       )}
                     />
                     {!collapsedMode && (
@@ -331,7 +331,7 @@ export function AdminSidebar({ activeTab, onSelectTab, badges }: AdminSidebarPro
                   {!collapsedMode && showBadge && (
                     <span
                       className={cn(
-                        "ml-auto inline-flex items-center justify-center rounded-full border px-2 py-0.5 text-[10px] font-bold tabular-nums leading-none",
+                        "ml-auto inline-flex items-center justify-center rounded-full border px-2 py-0.5 text-xs font-bold tabular-nums leading-none",
                         getBadgeClasses(item.badgeTone, isActive)
                       )}
                     >
@@ -363,16 +363,16 @@ export function AdminSidebar({ activeTab, onSelectTab, badges }: AdminSidebarPro
   return (
     <>
       {/* Mobile / Tablet Sticky Bar + Drawer */}
-      <div className="lg:hidden sticky top-16 z-30 -mx-4 px-4 py-2.5 bg-slate-950/90 backdrop-blur-md border-b border-slate-800/80 flex items-center justify-between gap-3">
+      <div className="lg:hidden sticky top-16 z-30 -mx-4 px-4 py-2.5 bg-background/95 backdrop-blur-md border-b border-border/80 flex items-center justify-between gap-3">
         <div className="flex items-center gap-2.5 min-w-0">
-          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-amber-500/10 border border-amber-500/25 text-amber-400">
+          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-amber-500/10 border border-amber-500/25 text-amber-600 dark:text-amber-400">
             <activeItem.icon className="h-4 w-4" />
           </div>
           <div className="min-w-0">
-            <div className="text-[11px] uppercase tracking-wider text-slate-400 font-semibold">
+            <div className="text-xs uppercase tracking-wider text-muted-foreground font-semibold">
               Phân hệ đang mở
             </div>
-            <div className="text-sm font-bold text-white truncate">
+            <div className="text-sm font-bold text-foreground truncate">
               {activeItem.label}
             </div>
           </div>
@@ -384,19 +384,19 @@ export function AdminSidebar({ activeTab, onSelectTab, badges }: AdminSidebarPro
               type="button"
               variant="outline"
               size="sm"
-              className="border-slate-700 bg-slate-900/90 text-slate-200 hover:bg-slate-800 hover:text-white gap-2 shrink-0"
+              className="min-h-[44px] border-border bg-card text-foreground hover:bg-muted gap-2 shrink-0 cursor-pointer"
             >
-              <Menu className="h-4 w-4 text-amber-400" />
+              <Menu className="h-4 w-4 text-amber-600 dark:text-amber-400" />
               <span>Danh mục quản trị</span>
             </Button>
           </SheetTrigger>
           <SheetContent
             side="left"
-            className="w-[290px] bg-slate-950 border-r border-slate-800 p-4 text-slate-100 overflow-y-auto"
+            className="w-[290px] bg-card border-r border-border p-4 text-card-foreground overflow-y-auto"
           >
-            <SheetHeader className="pb-4 mb-4 border-b border-slate-800 text-left">
-              <SheetTitle className="flex items-center gap-2 text-base font-bold text-white">
-                <ShieldAlert className="h-4 w-4 text-amber-400" />
+            <SheetHeader className="pb-4 mb-4 border-b border-border text-left">
+              <SheetTitle className="flex items-center gap-2 text-base font-bold text-foreground">
+                <ShieldAlert className="h-4 w-4 text-amber-600 dark:text-amber-400" />
                 Trung Tâm Quản Trị
               </SheetTitle>
             </SheetHeader>
@@ -413,19 +413,19 @@ export function AdminSidebar({ activeTab, onSelectTab, badges }: AdminSidebarPro
           isCollapsed ? "w-14" : "w-64"
         )}
       >
-        <div className="sticky top-20 rounded-2xl border border-slate-800/80 bg-slate-900/50 backdrop-blur-md p-2.5 shadow-xl">
+        <div className="sticky top-20 rounded-2xl border border-border/80 bg-card/80 backdrop-blur-md p-2.5 shadow-lg">
           <div
             className={cn(
-              "flex items-center border-b border-slate-800/80 pb-2.5 mb-3",
+              "flex items-center border-b border-border/80 pb-2.5 mb-3",
               isCollapsed ? "justify-center" : "justify-between px-2"
             )}
           >
             {!isCollapsed && (
               <div className="min-w-0">
-                <p className="text-xs font-bold uppercase tracking-wider text-amber-400/90">
+                <p className="text-xs font-bold uppercase tracking-wider text-amber-600 dark:text-amber-400">
                   Điều Hướng
                 </p>
-                <p className="text-[11px] text-slate-400 truncate">
+                <p className="text-xs text-muted-foreground truncate">
                   4 nhóm • 9 chức năng
                 </p>
               </div>
@@ -436,7 +436,7 @@ export function AdminSidebar({ activeTab, onSelectTab, badges }: AdminSidebarPro
               size="icon"
               onClick={toggleCollapsed}
               title={isCollapsed ? "Mở rộng thanh menu" : "Thu gọn thanh menu (tối ưu bảng rộng)"}
-              className="h-7 w-7 text-slate-400 hover:text-white hover:bg-slate-800/80 shrink-0"
+              className="h-8 w-8 text-muted-foreground hover:text-foreground hover:bg-muted/80 shrink-0 cursor-pointer"
             >
               {isCollapsed ? (
                 <PanelLeftOpen className="h-4 w-4" />
