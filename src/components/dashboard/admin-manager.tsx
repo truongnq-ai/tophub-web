@@ -688,7 +688,10 @@ export function AdminManager({
           )}
 
           {activeTab === "whale-analytics" && (
-            <TabWhaleAnalytics onOpenAccountPayments={handleOpenAccountPayments} />
+            <TabWhaleAnalytics
+              onOpenAccountPayments={handleOpenAccountPayments}
+              refreshSignal={refreshSignal}
+            />
           )}
 
           {activeTab === "giftcodes" && <TabGiftcodes />}
@@ -700,13 +703,25 @@ export function AdminManager({
           {activeTab === "comments" && <TabComments onStatsChange={loadStats} />}
 
           {activeTab === "system-params" && (
-            <TabSystemParams onParamsCountChange={setSystemParamsCount} />
+            <TabSystemParams
+              onParamsCountChange={setSystemParamsCount}
+              refreshSignal={refreshSignal}
+            />
           )}
 
-          {activeTab === "proxies" && <TabProxies onSummaryChange={setProxySummary} />}
+          {activeTab === "proxies" && (
+            <TabProxies
+              onSummaryChange={setProxySummary}
+              activeKeepAliveCount={accountsSummary?.active_keepalive_count}
+              refreshSignal={refreshSignal}
+            />
+          )}
 
           {activeTab === "announcements" && (
-            <TabAnnouncements onSummaryChange={setAnnouncementsSummary} />
+            <TabAnnouncements
+              onSummaryChange={setAnnouncementsSummary}
+              refreshSignal={refreshSignal}
+            />
           )}
         </div>
       </div>

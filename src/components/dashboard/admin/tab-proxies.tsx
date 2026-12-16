@@ -5,10 +5,10 @@ import {
   Network,
   Plus,
   Trash2,
-  RefreshCw,
   Activity,
   RotateCcw,
   CalendarClock,
+  Gauge,
 } from "lucide-react";
 import {
   Card,
@@ -39,6 +39,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { TableContainer, TableSkeletonRows } from "@/components/ui/table-loader";
+import { useIsMobile } from "@/hooks/use-is-mobile";
 import {
   getAdminProxiesAction,
   createAdminProxiesAction,
@@ -62,19 +63,26 @@ import {
 } from "./proxy-expiry-utils";
 
 const STATUS_STYLE: Record<string, string> = {
-  HEALTHY: "bg-emerald-500/15 text-emerald-300 border-emerald-500/35",
-  COOLDOWN: "bg-amber-500/15 text-amber-300 border-amber-500/35",
-  EXPIRED: "bg-rose-500/15 text-rose-300 border-rose-500/35",
-  BLOCKED: "bg-rose-500/15 text-rose-300 border-rose-500/35",
-  ERROR: "bg-rose-500/15 text-rose-300 border-rose-500/35",
-  DISABLED: "bg-slate-800 text-slate-400 border-slate-700",
-  UNKNOWN: "bg-slate-800 text-slate-300 border-slate-700",
+  HEALTHY:
+    "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/35",
+  COOLDOWN:
+    "bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/35",
+  EXPIRED:
+    "bg-rose-500/15 text-rose-700 dark:text-rose-300 border-rose-500/35",
+  BLOCKED:
+    "bg-rose-500/15 text-rose-700 dark:text-rose-300 border-rose-500/35",
+  ERROR:
+    "bg-rose-500/15 text-rose-700 dark:text-rose-300 border-rose-500/35",
+  DISABLED: "bg-muted text-muted-foreground border-border",
+  UNKNOWN: "bg-muted text-muted-foreground border-border",
 };
 
 const EXPIRY_COUNTDOWN_STYLE: Record<string, string> = {
-  SAFE: "bg-emerald-500/15 text-emerald-300 border-emerald-500/35",
-  WARNING: "bg-amber-500/15 text-amber-300 border-amber-500/35",
-  DANGER: "bg-rose-500/15 text-rose-300 border-rose-500/40 animate-pulse",
+  SAFE: "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/35",
+  WARNING:
+    "bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/35",
+  DANGER:
+    "bg-rose-500/15 text-rose-700 dark:text-rose-300 border-rose-500/40 animate-pulse",
 };
 
 const TABLE_HEADERS = [
@@ -89,9 +97,16 @@ const TABLE_HEADERS = [
 
 interface TabProxiesProps {
   onSummaryChange?: (s: { healthy: number; total: number }) => void;
+  activeKeepAliveCount?: number;
+  refreshSignal?: number;
 }
 
-export function TabProxies({ onSummaryChange }: TabProxiesProps = {}) {
+export function TabProxies({
+  onSummaryChange,
+  activeKeepAliveCount,
+  refreshSignal,
+}: TabProxiesProps = {}) {
+  const isMobile = useIsMobile();
   const [data, setData] = useState<AdminProxiesListResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -126,6 +141,7 @@ export function TabProxies({ onSummaryChange }: TabProxiesProps = {}) {
   const [isReplaying, setIsReplaying] = useState(false);
   const isRefreshingCooldownRef = useRef(false);
   const triggeredCooldownKeysRef = useRef<Set<string>>(new Set());
+  const prevRefreshSignalRef = useRef(refreshSignal);
 
   useEffect(() => {
     const timer = setInterval(() => {
@@ -161,11 +177,21 @@ export function TabProxies({ onSummaryChange }: TabProxiesProps = {}) {
   }, [load]);
 
   useEffect(() => {
+    if (
+      refreshSignal !== undefined &&
+      refreshSignal !== prevRefreshSignalRef.current
+    ) {
+      prevRefreshSignalRef.current = refreshSignal;
+      void load();
+    }
+  }, [refreshSignal, load]);
+
+  useEffect(() => {
     const items = data?.items ?? [];
     const activeCooldownKeys = new Set(
       items
         .filter((p) => p.runtime_status === "COOLDOWN" && p.cooldown_until)
-        .map((p) => `${p.id}:${p.cooldown_until}`),
+        .map((p) => `${p.id}:${p.cooldown_until}`)
     );
     for (const key of triggeredCooldownKeysRef.current) {
       if (!activeCooldownKeys.has(key)) {
@@ -179,13 +205,15 @@ export function TabProxies({ onSummaryChange }: TabProxiesProps = {}) {
       if (p.runtime_status !== "COOLDOWN" || !p.cooldown_until) return false;
       const expiryMs = new Date(p.cooldown_until).getTime();
       if (Number.isNaN(expiryMs) || nowMs < expiryMs) return false;
-      return !triggeredCooldownKeysRef.current.has(`${p.id}:${p.cooldown_until}`);
+      return !triggeredCooldownKeysRef.current.has(
+        `${p.id}:${p.cooldown_until}`
+      );
     });
 
     if (!expiredCooldownProxy || !expiredCooldownProxy.cooldown_until) return;
 
     triggeredCooldownKeysRef.current.add(
-      `${expiredCooldownProxy.id}:${expiredCooldownProxy.cooldown_until}`,
+      `${expiredCooldownProxy.id}:${expiredCooldownProxy.cooldown_until}`
     );
     isRefreshingCooldownRef.current = true;
     void load().finally(() => {
@@ -329,17 +357,58 @@ export function TabProxies({ onSummaryChange }: TabProxiesProps = {}) {
   };
 
   const pool = data?.pool;
+  const healthyCount = pool?.healthy ?? 0;
+  const hasActiveCount = typeof activeKeepAliveCount === "number";
+  const loadPerProxy =
+    hasActiveCount && healthyCount > 0
+      ? Math.round(activeKeepAliveCount / healthyCount)
+      : null;
+
+  const loadMeta =
+    !pool
+      ? {
+          label: "Đang đo",
+          badgeClass: "bg-muted text-muted-foreground border-border",
+        }
+      : healthyCount === 0
+        ? {
+            label: "Quá tải (0 proxy khỏe)",
+            badgeClass:
+              "bg-rose-500/15 text-rose-700 dark:text-rose-300 border-rose-500/35",
+          }
+        : !hasActiveCount || loadPerProxy === null
+          ? {
+              label: "Chờ dữ liệu Active 7d",
+              badgeClass: "bg-muted text-muted-foreground border-border",
+            }
+          : loadPerProxy <= 75
+            ? {
+                label: "An toàn",
+                badgeClass:
+                  "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/35",
+              }
+            : loadPerProxy <= 80
+              ? {
+                  label: "Cận ngưỡng",
+                  badgeClass:
+                    "bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/35",
+                }
+              : {
+                  label: "Quá tải",
+                  badgeClass:
+                    "bg-rose-500/15 text-rose-700 dark:text-rose-300 border-rose-500/35",
+                };
 
   return (
     <div className="space-y-6">
-      <Card className="border-slate-800 bg-slate-900/60">
-        <CardHeader className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 pb-4">
-          <div>
-            <CardTitle className="flex items-center gap-2 text-lg text-white">
-              <Network className="h-5 w-5 text-amber-400" />
+      <Card className="border-border bg-card shadow-sm">
+        <CardHeader className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 pb-4 border-b border-border/60">
+          <div className="min-w-0 space-y-1">
+            <CardTitle className="flex items-center gap-2 text-lg sm:text-xl font-heading text-foreground">
+              <Network className="h-5 w-5 text-amber-600 dark:text-amber-400 shrink-0" />
               Proxy Pool gọi API game
             </CardTitle>
-            <CardDescription className="text-slate-400 mt-1">
+            <CardDescription className="text-xs sm:text-sm text-muted-foreground">
               {pool
                 ? `${pool.healthy}/${pool.total} khả dụng • ${pool.cooling} đang tạm nghỉ • ${pool.disabled} đã tắt${
                     pool.expired ? ` • ${pool.expired} đã hết hạn` : ""
@@ -347,37 +416,68 @@ export function TabProxies({ onSummaryChange }: TabProxiesProps = {}) {
                 : "Đang tải..."}
             </CardDescription>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 shrink-0">
             <Button
               type="button"
-              variant="outline"
-              size="sm"
-              onClick={() => void load()}
-              className="border-slate-700 bg-slate-800/70 text-slate-200"
-            >
-              <RefreshCw
-                className={`h-4 w-4 mr-1.5 ${loading ? "animate-spin" : ""}`}
-              />
-              Làm mới
-            </Button>
-            <Button
-              type="button"
-              size="sm"
               onClick={() => {
                 setCreateResult(null);
                 setExpiryError(null);
                 setAddOpen(true);
               }}
-              className="bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold"
+              className="min-h-[44px] sm:min-h-[40px] bg-amber-500 hover:bg-amber-600 text-zinc-950 font-bold text-xs cursor-pointer"
             >
               <Plus className="h-4 w-4 mr-1.5" />
               Thêm proxy
             </Button>
           </div>
         </CardHeader>
-        <CardContent className="space-y-4">
+
+        <CardContent className="space-y-4 pt-4">
+          {/* Active 7d Load Estimation Card */}
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-xl bg-muted/45 dark:bg-muted/25 p-3.5">
+            <div className="flex items-start gap-3 min-w-0">
+              <div className="h-10 w-10 rounded-xl bg-amber-500/15 text-amber-700 dark:text-amber-300 flex items-center justify-center shrink-0">
+                <Gauge className="h-5 w-5" />
+              </div>
+              <div className="min-w-0 space-y-0.5">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-sm font-bold font-heading text-foreground">
+                    Ước lượng tải Active 7d
+                  </span>
+                  <span
+                    className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold ${loadMeta.badgeClass}`}
+                  >
+                    {loadMeta.label}
+                  </span>
+                </div>
+                <div className="text-xs text-muted-foreground">
+                  {hasActiveCount && pool ? (
+                    <>
+                      <strong className="font-mono text-foreground">
+                        {activeKeepAliveCount}
+                      </strong>{" "}
+                      acc Active 7d /{" "}
+                      <strong className="font-mono text-foreground">
+                        {healthyCount}
+                      </strong>{" "}
+                      proxy khỏe ≈{" "}
+                      <strong className="font-mono text-foreground">
+                        {loadPerProxy !== null
+                          ? `${loadPerProxy} lượt/proxy/ngày`
+                          : "—"}
+                      </strong>{" "}
+                      (ngưỡng an toàn 75–80 lượt/proxy/ngày)
+                    </>
+                  ) : (
+                    "Đang chờ dữ liệu Active 7d • Ngưỡng an toàn khuyến nghị: 75–80 lượt/proxy/ngày."
+                  )}
+                </div>
+              </div>
+            </div>
+          </div>
+
           {pool && pool.healthy === 0 && (
-            <div className="rounded-lg border border-rose-500/40 bg-rose-500/10 p-3 text-xs text-rose-300">
+            <div className="rounded-xl border border-rose-500/40 bg-rose-500/10 p-3 text-xs text-rose-700 dark:text-rose-300">
               Không có proxy khả dụng — mọi lượt đổi mã/điểm danh đang được hoãn
               {data?.settings.allow_direct_fallback
                 ? " (đang dùng IP gốc VPS)"
@@ -386,27 +486,30 @@ export function TabProxies({ onSummaryChange }: TabProxiesProps = {}) {
             </div>
           )}
           {error && (
-            <div className="rounded-lg border border-rose-500/40 bg-rose-500/10 p-3 text-xs text-rose-300">
+            <div className="rounded-xl border border-rose-500/40 bg-rose-500/10 p-3 text-xs text-rose-700 dark:text-rose-300">
               {error}
             </div>
           )}
 
-          <div className="flex flex-wrap items-end gap-4 rounded-xl border border-slate-800 p-3">
-            <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-end gap-4 rounded-xl border border-border bg-muted/25 p-3.5">
+            <div className="flex items-center gap-2.5 min-h-[44px]">
               <Switch
                 id="allow-direct"
                 aria-label="Cho phép IP gốc VPS khi hết proxy"
                 checked={Boolean(data?.settings.allow_direct_fallback)}
+                className={
+                  data?.settings.allow_direct_fallback ? "!bg-emerald-500" : ""
+                }
                 onCheckedChange={(v) =>
                   void saveSettings({ allow_direct_fallback: v })
                 }
               />
-              <Label htmlFor="allow-direct" className="text-xs text-slate-300">
+              <Label htmlFor="allow-direct" className="text-xs text-foreground">
                 Cho phép IP gốc VPS khi hết proxy
               </Label>
             </div>
-            <div className="space-y-1">
-              <Label htmlFor="min-interval" className="text-xs text-slate-300">
+            <div className="space-y-1.5">
+              <Label htmlFor="min-interval" className="text-xs text-foreground">
                 Giãn cách mỗi proxy (ms, 2000–60000)
               </Label>
               <div className="flex gap-2">
@@ -417,15 +520,16 @@ export function TabProxies({ onSummaryChange }: TabProxiesProps = {}) {
                   max={60000}
                   value={intervalInput}
                   onChange={(e) => setIntervalInput(e.target.value)}
-                  className="h-8 w-32 bg-slate-950 border-slate-800 text-xs"
+                  className="min-h-[44px] sm:min-h-[40px] w-32 bg-background border-border text-base sm:text-xs font-mono"
                 />
                 <Button
                   type="button"
-                  size="sm"
                   variant="outline"
-                  className="h-8 border-slate-700 text-slate-200"
+                  className="min-h-[44px] sm:min-h-[40px] text-xs cursor-pointer"
                   onClick={() =>
-                    void saveSettings({ min_interval_ms: Number(intervalInput) })
+                    void saveSettings({
+                      min_interval_ms: Number(intervalInput),
+                    })
                   }
                 >
                   Lưu
@@ -434,17 +538,17 @@ export function TabProxies({ onSummaryChange }: TabProxiesProps = {}) {
             </div>
             <Button
               type="button"
-              size="sm"
               variant="outline"
-              className="ml-auto h-8 border-amber-500/40 text-amber-300"
+              className="sm:ml-auto min-h-[44px] sm:min-h-[40px] border-amber-500/40 text-amber-700 dark:text-amber-300 text-xs font-semibold cursor-pointer"
               onClick={() => void previewReplay()}
             >
               <RotateCcw className="h-4 w-4 mr-1.5" />
               Kích hoạt lại lượt lỗi
             </Button>
           </div>
+
           {replayDone && (
-            <div className="rounded-lg border border-emerald-500/40 bg-emerald-500/10 p-3 text-xs text-emerald-300">
+            <div className="rounded-xl border border-emerald-500/40 bg-emerald-500/10 p-3 text-xs text-emerald-700 dark:text-emerald-300">
               Đã xếp {replayDone.redemptions.enqueued} lượt đổi mã vào hàng đợi
               {replayDone.checkins.triggered
                 ? ` và kích hoạt điểm danh lại ${replayDone.checkins.failed} tài khoản (${replayDone.checkins.game_day})`
@@ -453,197 +557,363 @@ export function TabProxies({ onSummaryChange }: TabProxiesProps = {}) {
             </div>
           )}
 
-          <TableContainer
-            isOverlayLoading={loading && Boolean(data && data.items.length > 0)}
-            overlayLabel="Đang tải danh sách proxy..."
-            className="rounded-xl border border-slate-800"
-          >
-            <div className="overflow-x-auto">
-              <Table>
-                <TableHeader className="bg-slate-950/80">
-                  <TableRow className="border-slate-800">
-                    {TABLE_HEADERS.map((h) => (
-                      <TableHead key={h} className="text-slate-400">
-                        {h}
-                      </TableHead>
-                    ))}
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {loading && (!data || data.items.length === 0) ? (
-                    <TableSkeletonRows rows={5} columns={7} />
-                  ) : (data?.items.length ?? 0) === 0 ? (
-                    <TableRow>
-                      <TableCell
-                        colSpan={7}
-                        className="py-8 text-center text-sm text-slate-400"
-                      >
-                        Chưa có proxy nào.
-                      </TableCell>
-                    </TableRow>
-                  ) : (
-                    data!.items.map((p) => {
-                    const name = `${p.host}:${p.port}`;
-                    const expiry = getProxyExpiryCountdown(p.expires_at, nowMs);
-                    const effectiveStatus =
-                      p.enabled && expiry.level === "EXPIRED"
-                        ? "EXPIRED"
-                        : p.runtime_status;
-                    const tooltipInfo = `Tài khoản: ${
-                      p.username ? `${p.username}:••••` : "—"
-                    } • IP thoát: ${p.last_exit_ip ?? "—"}`;
+          {isMobile ? (
+            <div className="divide-y divide-border/60">
+              {loading && (!data || data.items.length === 0) ? (
+                <div className="py-8 text-center text-sm text-muted-foreground">
+                  Đang tải danh sách proxy...
+                </div>
+              ) : (data?.items.length ?? 0) === 0 ? (
+                <div className="py-8 text-center text-sm text-muted-foreground">
+                  Chưa có proxy nào.
+                </div>
+              ) : (
+                data!.items.map((p) => {
+                  const name = `${p.host}:${p.port}`;
+                  const expiry = getProxyExpiryCountdown(p.expires_at, nowMs);
+                  const effectiveStatus =
+                    p.enabled && expiry.level === "EXPIRED"
+                      ? "EXPIRED"
+                      : p.runtime_status;
+                  const tooltipInfo = `Tài khoản: ${
+                    p.username ? `${p.username}:••••` : "—"
+                  } • IP thoát: ${p.last_exit_ip ?? "—"}`;
 
-                    return (
-                      <TableRow
-                        key={p.id}
-                        className="border-slate-800/70 hover:bg-slate-800/40"
-                      >
-                        <TableCell
-                          className="font-mono text-xs text-white"
-                          title={tooltipInfo}
-                        >
-                          {name}
+                  return (
+                    <div key={p.id} className="py-3.5 space-y-2.5">
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0" title={tooltipInfo}>
+                          <div className="font-mono text-sm font-bold text-foreground break-all">
+                            {name}
+                          </div>
                           {p.label ? (
-                            <div className="text-[11px] text-slate-400">
+                            <div className="text-xs text-muted-foreground">
                               {p.label}
                             </div>
                           ) : null}
-                        </TableCell>
-                        <TableCell>
-                          <span
-                            className={`inline-flex rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${
-                              STATUS_STYLE[effectiveStatus] ??
-                              STATUS_STYLE.UNKNOWN
-                            }`}
-                          >
-                            {effectiveStatus}
-                          </span>
-                          {p.cooldown_until && (
-                            <div className="text-[10px] text-amber-300 mt-0.5">
-                              tới{" "}
-                              {new Date(p.cooldown_until).toLocaleTimeString(
-                                "vi-VN"
-                              )}
-                            </div>
+                        </div>
+                        <span
+                          className={`inline-flex shrink-0 rounded-full border px-2.5 py-0.5 text-xs font-semibold ${
+                            STATUS_STYLE[effectiveStatus] ??
+                            STATUS_STYLE.UNKNOWN
+                          }`}
+                        >
+                          {effectiveStatus}
+                        </span>
+                      </div>
+
+                      {p.cooldown_until && (
+                        <div className="text-xs text-amber-700 dark:text-amber-300">
+                          Tạm nghỉ tới{" "}
+                          {new Date(p.cooldown_until).toLocaleTimeString(
+                            "vi-VN"
                           )}
-                          {p.last_error && (
-                            <div
-                              className="text-[10px] text-rose-300 mt-0.5 max-w-[200px] truncate"
-                              title={p.last_error}
-                            >
-                              {p.last_error}
-                            </div>
-                          )}
-                        </TableCell>
-                        <TableCell>
-                          <button
-                            type="button"
-                            title="Cập nhật ngày hết hạn"
-                            onClick={() => openEditExpiry(p)}
-                            className="group text-left focus:outline-none"
-                          >
-                            {expiry.formattedDate ? (
-                              <div className="space-y-1">
-                                <div
-                                  data-testid={`proxy-expiry-date-${p.id}`}
-                                  className={`font-mono text-xs tabular-nums group-hover:underline ${
-                                    expiry.level === "EXPIRED"
-                                      ? "font-semibold text-rose-400"
-                                      : "text-slate-200"
+                        </div>
+                      )}
+                      {p.last_error && (
+                        <div className="text-xs text-rose-700 dark:text-rose-300 break-words">
+                          {p.last_error}
+                        </div>
+                      )}
+
+                      <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-muted/45 px-3 py-2 text-xs">
+                        <button
+                          type="button"
+                          title="Cập nhật ngày hết hạn"
+                          onClick={() => openEditExpiry(p)}
+                          className="min-h-[44px] flex flex-col justify-center text-left"
+                        >
+                          {expiry.formattedDate ? (
+                            <>
+                              <span
+                                data-testid={`proxy-expiry-date-${p.id}`}
+                                className={`font-mono text-xs tabular-nums ${
+                                  expiry.level === "EXPIRED"
+                                    ? "font-semibold text-rose-600 dark:text-rose-400"
+                                    : "text-foreground"
+                                }`}
+                              >
+                                {expiry.formattedDate}
+                              </span>
+                              {expiry.countdownText && (
+                                <span
+                                  data-testid={`proxy-countdown-${p.id}`}
+                                  className={`mt-1 inline-flex w-fit items-center rounded-md border px-1.5 py-0.5 text-xs font-medium tabular-nums ${
+                                    EXPIRY_COUNTDOWN_STYLE[expiry.level] ?? ""
                                   }`}
                                 >
-                                  {expiry.formattedDate}
-                                </div>
-                                {expiry.countdownText && (
-                                  <div>
-                                    <span
-                                      data-testid={`proxy-countdown-${p.id}`}
-                                      className={`inline-flex items-center rounded-md border px-1.5 py-0.5 text-[10px] font-medium tabular-nums ${
-                                        EXPIRY_COUNTDOWN_STYLE[expiry.level] ??
-                                        ""
-                                      }`}
-                                    >
-                                      {expiry.countdownText}
-                                    </span>
-                                  </div>
-                                )}
-                              </div>
-                            ) : (
-                              <span className="inline-flex items-center gap-1 text-xs text-slate-500 hover:text-amber-300">
-                                <CalendarClock className="h-3.5 w-3.5" />
-                                Đặt hạn dùng
-                              </span>
-                            )}
-                          </button>
-                        </TableCell>
-                        <TableCell className="text-xs text-slate-300">
-                          {p.last_latency_ms != null
-                            ? `${p.last_latency_ms} ms`
-                            : "—"}
-                        </TableCell>
-                        <TableCell className="text-xs text-slate-300 tabular-nums">
-                          {p.success_count} / {p.failure_count}
-                        </TableCell>
-                        <TableCell>
+                                  {expiry.countdownText}
+                                </span>
+                              )}
+                            </>
+                          ) : (
+                            <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
+                              <CalendarClock className="h-3.5 w-3.5" />
+                              Đặt hạn dùng
+                            </span>
+                          )}
+                        </button>
+
+                        <div className="text-right space-y-0.5 text-muted-foreground tabular-nums">
+                          <div>
+                            {p.last_latency_ms != null
+                              ? `${p.last_latency_ms} ms`
+                              : "—"}
+                          </div>
+                          <div>
+                            OK/Lỗi: {p.success_count} / {p.failure_count}
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center justify-between gap-2 pt-1">
+                        <div className="flex items-center gap-2 min-h-[44px]">
                           <Switch
                             aria-label={`Bật/tắt proxy ${name}`}
                             checked={p.enabled}
+                            className={p.enabled ? "!bg-emerald-500" : ""}
                             onCheckedChange={() => void toggle(p)}
                           />
-                        </TableCell>
-                        <TableCell className="text-right">
-                          <div className="inline-flex gap-1.5">
-                            <Button
-                              type="button"
-                              size="icon"
-                              variant="ghost"
-                              title="Kiểm tra proxy"
-                              disabled={testingId === p.id}
-                              onClick={() => void runTest(p)}
-                              className="h-7 w-7 text-slate-300 hover:text-emerald-300"
-                            >
-                              <Activity
-                                className={`h-3.5 w-3.5 ${
-                                  testingId === p.id ? "animate-pulse" : ""
-                                }`}
-                              />
-                            </Button>
-                            <Button
-                              type="button"
-                              size="icon"
-                              variant="ghost"
-                              title="Xoá proxy"
-                              onClick={() => setDeleting(p)}
-                              className="h-7 w-7 text-slate-400 hover:text-rose-400"
-                            >
-                              <Trash2 className="h-3.5 w-3.5" />
-                            </Button>
-                          </div>
+                          <span className="text-xs text-muted-foreground">
+                            {p.enabled ? "Đang bật" : "Đã tắt"}
+                          </span>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <Button
+                            type="button"
+                            variant="outline"
+                            title="Kiểm tra proxy"
+                            disabled={testingId === p.id}
+                            onClick={() => void runTest(p)}
+                            className="min-h-[44px] min-w-[44px] text-xs cursor-pointer"
+                          >
+                            <Activity
+                              className={`h-4 w-4 ${
+                                testingId === p.id ? "animate-pulse" : ""
+                              }`}
+                            />
+                          </Button>
+                          <Button
+                            type="button"
+                            variant="outline"
+                            title="Xoá proxy"
+                            onClick={() => setDeleting(p)}
+                            className="min-h-[44px] min-w-[44px] text-rose-600 dark:text-rose-400 cursor-pointer"
+                          >
+                            <Trash2 className="h-4 w-4" />
+                          </Button>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })
+              )}
+            </div>
+          ) : (
+            <TableContainer
+              isOverlayLoading={
+                loading && Boolean(data && data.items.length > 0)
+              }
+              overlayLabel="Đang tải danh sách proxy..."
+              className="rounded-xl border border-border"
+            >
+              <div className="overflow-x-auto">
+                <Table>
+                  <TableHeader className="bg-muted/50">
+                    <TableRow className="border-border">
+                      {TABLE_HEADERS.map((h) => (
+                        <TableHead
+                          key={h}
+                          className="text-muted-foreground text-xs font-heading font-bold"
+                        >
+                          {h}
+                        </TableHead>
+                      ))}
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {loading && (!data || data.items.length === 0) ? (
+                      <TableSkeletonRows rows={5} columns={7} />
+                    ) : (data?.items.length ?? 0) === 0 ? (
+                      <TableRow>
+                        <TableCell
+                          colSpan={7}
+                          className="py-8 text-center text-sm text-muted-foreground"
+                        >
+                          Chưa có proxy nào.
                         </TableCell>
                       </TableRow>
-                    );
-                  })
-                )}
-              </TableBody>
-            </Table>
-          </div>
-        </TableContainer>
+                    ) : (
+                      data!.items.map((p) => {
+                        const name = `${p.host}:${p.port}`;
+                        const expiry = getProxyExpiryCountdown(
+                          p.expires_at,
+                          nowMs
+                        );
+                        const effectiveStatus =
+                          p.enabled && expiry.level === "EXPIRED"
+                            ? "EXPIRED"
+                            : p.runtime_status;
+                        const tooltipInfo = `Tài khoản: ${
+                          p.username ? `${p.username}:••••` : "—"
+                        } • IP thoát: ${p.last_exit_ip ?? "—"}`;
+
+                        return (
+                          <TableRow
+                            key={p.id}
+                            className="border-border/70 hover:bg-muted/40"
+                          >
+                            <TableCell
+                              className="font-mono text-xs font-semibold text-foreground"
+                              title={tooltipInfo}
+                            >
+                              {name}
+                              {p.label ? (
+                                <div className="text-xs font-sans font-normal text-muted-foreground">
+                                  {p.label}
+                                </div>
+                              ) : null}
+                            </TableCell>
+                            <TableCell>
+                              <span
+                                className={`inline-flex rounded-full border px-2.5 py-0.5 text-xs font-semibold ${
+                                  STATUS_STYLE[effectiveStatus] ??
+                                  STATUS_STYLE.UNKNOWN
+                                }`}
+                              >
+                                {effectiveStatus}
+                              </span>
+                              {p.cooldown_until && (
+                                <div className="text-xs text-amber-700 dark:text-amber-300 mt-0.5">
+                                  tới{" "}
+                                  {new Date(
+                                    p.cooldown_until
+                                  ).toLocaleTimeString("vi-VN")}
+                                </div>
+                              )}
+                              {p.last_error && (
+                                <div
+                                  className="text-xs text-rose-700 dark:text-rose-300 mt-0.5 max-w-[200px] truncate"
+                                  title={p.last_error}
+                                >
+                                  {p.last_error}
+                                </div>
+                              )}
+                            </TableCell>
+                            <TableCell>
+                              <button
+                                type="button"
+                                title="Cập nhật ngày hết hạn"
+                                onClick={() => openEditExpiry(p)}
+                                className="group text-left focus:outline-none cursor-pointer"
+                              >
+                                {expiry.formattedDate ? (
+                                  <div className="space-y-1">
+                                    <div
+                                      data-testid={`proxy-expiry-date-${p.id}`}
+                                      className={`font-mono text-xs tabular-nums group-hover:underline ${
+                                        expiry.level === "EXPIRED"
+                                          ? "font-semibold text-rose-600 dark:text-rose-400"
+                                          : "text-foreground"
+                                      }`}
+                                    >
+                                      {expiry.formattedDate}
+                                    </div>
+                                    {expiry.countdownText && (
+                                      <div>
+                                        <span
+                                          data-testid={`proxy-countdown-${p.id}`}
+                                          className={`inline-flex items-center rounded-md border px-2 py-0.5 text-xs font-medium tabular-nums ${
+                                            EXPIRY_COUNTDOWN_STYLE[
+                                              expiry.level
+                                            ] ?? ""
+                                          }`}
+                                        >
+                                          {expiry.countdownText}
+                                        </span>
+                                      </div>
+                                    )}
+                                  </div>
+                                ) : (
+                                  <span className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-amber-600 dark:hover:text-amber-300">
+                                    <CalendarClock className="h-3.5 w-3.5" />
+                                    Đặt hạn dùng
+                                  </span>
+                                )}
+                              </button>
+                            </TableCell>
+                            <TableCell className="text-xs text-muted-foreground tabular-nums">
+                              {p.last_latency_ms != null
+                                ? `${p.last_latency_ms} ms`
+                                : "—"}
+                            </TableCell>
+                            <TableCell className="text-xs text-muted-foreground tabular-nums">
+                              {p.success_count} / {p.failure_count}
+                            </TableCell>
+                            <TableCell>
+                              <Switch
+                                aria-label={`Bật/tắt proxy ${name}`}
+                                checked={p.enabled}
+                                className={p.enabled ? "!bg-emerald-500" : ""}
+                                onCheckedChange={() => void toggle(p)}
+                              />
+                            </TableCell>
+                            <TableCell className="text-right">
+                              <div className="inline-flex gap-1.5">
+                                <Button
+                                  type="button"
+                                  size="icon"
+                                  variant="ghost"
+                                  title="Kiểm tra proxy"
+                                  disabled={testingId === p.id}
+                                  onClick={() => void runTest(p)}
+                                  className="h-9 w-9 text-muted-foreground hover:text-emerald-600 dark:hover:text-emerald-300 cursor-pointer"
+                                >
+                                  <Activity
+                                    className={`h-4 w-4 ${
+                                      testingId === p.id ? "animate-pulse" : ""
+                                    }`}
+                                  />
+                                </Button>
+                                <Button
+                                  type="button"
+                                  size="icon"
+                                  variant="ghost"
+                                  title="Xoá proxy"
+                                  onClick={() => setDeleting(p)}
+                                  className="h-9 w-9 text-muted-foreground hover:text-rose-600 dark:hover:text-rose-400 cursor-pointer"
+                                >
+                                  <Trash2 className="h-4 w-4" />
+                                </Button>
+                              </div>
+                            </TableCell>
+                          </TableRow>
+                        );
+                      })
+                    )}
+                  </TableBody>
+                </Table>
+              </div>
+            </TableContainer>
+          )}
         </CardContent>
       </Card>
 
       {/* Dialog Thêm Proxy */}
       <Dialog open={addOpen} onOpenChange={setAddOpen}>
-        <DialogContent className="bg-slate-950 border-slate-800 text-slate-100 sm:max-w-lg">
+        <DialogContent className="bg-card border-border text-foreground sm:max-w-lg">
           <DialogHeader>
-            <DialogTitle className="text-white">Thêm proxy</DialogTitle>
-            <DialogDescription className="text-slate-400 text-xs">
+            <DialogTitle className="text-foreground font-heading">
+              Thêm proxy
+            </DialogTitle>
+            <DialogDescription className="text-muted-foreground text-xs">
               Mỗi dòng một proxy: <code>host:port:user:pass</code> hoặc{" "}
               <code>http://user:pass@host:port</code>. Chỉ hỗ trợ HTTP proxy.
             </DialogDescription>
           </DialogHeader>
           <form onSubmit={save} className="space-y-3">
             <div className="space-y-1.5">
-              <Label htmlFor="proxy-raw" className="text-xs text-slate-300">
+              <Label htmlFor="proxy-raw" className="text-xs text-foreground">
                 Danh sách proxy
               </Label>
               <Textarea
@@ -654,12 +924,12 @@ export function TabProxies({ onSummaryChange }: TabProxiesProps = {}) {
                 required
                 autoComplete="off"
                 spellCheck={false}
-                className="bg-slate-900 border-slate-800 font-mono text-xs"
+                className="bg-background border-border font-mono text-sm sm:text-xs"
               />
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div className="space-y-1.5">
-                <Label htmlFor="proxy-label" className="text-xs text-slate-300">
+                <Label htmlFor="proxy-label" className="text-xs text-foreground">
                   Nhãn (tuỳ chọn)
                 </Label>
                 <Input
@@ -668,13 +938,13 @@ export function TabProxies({ onSummaryChange }: TabProxiesProps = {}) {
                   value={label}
                   onChange={(e) => setLabel(e.target.value)}
                   maxLength={100}
-                  className="bg-slate-900 border-slate-800 text-xs"
+                  className="min-h-[44px] sm:min-h-[40px] bg-background border-border text-base sm:text-xs"
                 />
               </div>
               <div className="space-y-1.5">
                 <Label
                   htmlFor="proxy-expiry"
-                  className="text-xs text-slate-300"
+                  className="text-xs text-foreground"
                 >
                   Ngày hết hạn
                 </Label>
@@ -691,12 +961,12 @@ export function TabProxies({ onSummaryChange }: TabProxiesProps = {}) {
                     const parsed = parseProxyExpiryInput(expiryInput);
                     if (parsed) setExpiryInput(parsed.display);
                   }}
-                  className="bg-slate-900 border-slate-800 font-mono text-xs"
+                  className="min-h-[44px] sm:min-h-[40px] bg-background border-border font-mono text-base sm:text-xs"
                 />
               </div>
             </div>
-            <div className="flex flex-wrap items-center gap-1.5">
-              <span className="text-[11px] text-slate-400 mr-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-xs text-muted-foreground mr-1">
                 Chọn nhanh hạn dùng:
               </span>
               {[3, 7, 30].map((d) => (
@@ -709,35 +979,38 @@ export function TabProxies({ onSummaryChange }: TabProxiesProps = {}) {
                     setExpiryInput(buildPresetExpiryInput(d));
                     setExpiryError(null);
                   }}
-                  className="h-6 px-2 text-[11px] border-slate-800 bg-slate-900 text-slate-300 hover:text-amber-300"
+                  className="min-h-[36px] px-2.5 text-xs cursor-pointer"
                 >
                   +{d} ngày
                 </Button>
               ))}
             </div>
             {expiryError && (
-              <div className="rounded-lg border border-rose-500/40 bg-rose-500/10 p-2 text-xs text-rose-300">
+              <div className="rounded-lg border border-rose-500/40 bg-rose-500/10 p-2.5 text-xs text-rose-700 dark:text-rose-300">
                 {expiryError}
               </div>
             )}
             {createResult && (
-              <div className="rounded-lg border border-slate-800 p-2.5 text-xs space-y-1">
-                <div className="text-emerald-300">
+              <div className="rounded-lg border border-border p-2.5 text-xs space-y-1">
+                <div className="text-emerald-700 dark:text-emerald-300">
                   Đã thêm {createResult.created.length} proxy.
                 </div>
                 {createResult.skipped.map((s) => (
-                  <div key={`${s.line}-${s.raw}`} className="text-rose-300">
+                  <div
+                    key={`${s.line}-${s.raw}`}
+                    className="text-rose-700 dark:text-rose-300"
+                  >
                     Dòng {s.line}: {s.raw} — {s.reason}
                   </div>
                 ))}
               </div>
             )}
-            <DialogFooter>
+            <DialogFooter className="gap-2">
               <Button
                 type="button"
                 variant="outline"
                 onClick={() => setAddOpen(false)}
-                className="border-slate-700 bg-slate-900 text-slate-300"
+                className="min-h-[44px] sm:min-h-[40px]"
               >
                 Đóng
               </Button>
@@ -745,7 +1018,7 @@ export function TabProxies({ onSummaryChange }: TabProxiesProps = {}) {
                 type="submit"
                 loading={saving}
                 loadingText="Đang lưu proxy..."
-                className="bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold"
+                className="min-h-[44px] sm:min-h-[40px] bg-amber-500 hover:bg-amber-600 text-zinc-950 font-bold"
               >
                 Lưu proxy
               </Button>
@@ -761,14 +1034,14 @@ export function TabProxies({ onSummaryChange }: TabProxiesProps = {}) {
           if (!o) setEditingExpiryProxy(null);
         }}
       >
-        <DialogContent className="bg-slate-950 border-slate-800 text-slate-100 sm:max-w-md">
+        <DialogContent className="bg-card border-border text-foreground sm:max-w-md">
           <DialogHeader>
-            <DialogTitle className="text-white">
+            <DialogTitle className="text-foreground font-heading">
               Cập nhật ngày hết hạn
             </DialogTitle>
-            <DialogDescription className="text-slate-400 text-xs">
+            <DialogDescription className="text-muted-foreground text-xs">
               Proxy{" "}
-              <strong className="text-amber-300 font-mono">
+              <strong className="text-amber-700 dark:text-amber-300 font-mono">
                 {editingExpiryProxy?.host}:{editingExpiryProxy?.port}
               </strong>
               . Có thể nhập theo định dạng <code>yyyy-MM-dd HH:mm</code> hoặc dán
@@ -779,7 +1052,7 @@ export function TabProxies({ onSummaryChange }: TabProxiesProps = {}) {
             <div className="space-y-1.5">
               <Label
                 htmlFor="edit-proxy-expiry"
-                className="text-xs text-slate-300"
+                className="text-xs text-foreground"
               >
                 Ngày hết hạn mới
               </Label>
@@ -796,11 +1069,11 @@ export function TabProxies({ onSummaryChange }: TabProxiesProps = {}) {
                   const parsed = parseProxyExpiryInput(editExpiryInput);
                   if (parsed) setEditExpiryInput(parsed.display);
                 }}
-                className="bg-slate-900 border-slate-800 font-mono text-xs"
+                className="min-h-[44px] sm:min-h-[40px] bg-background border-border font-mono text-base sm:text-xs"
               />
             </div>
-            <div className="flex flex-wrap items-center gap-1.5">
-              <span className="text-[11px] text-slate-400 mr-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-xs text-muted-foreground mr-1">
                 Gia hạn nhanh:
               </span>
               {[3, 7, 30].map((d) => (
@@ -813,14 +1086,14 @@ export function TabProxies({ onSummaryChange }: TabProxiesProps = {}) {
                     setEditExpiryInput(buildPresetExpiryInput(d));
                     setEditExpiryError(null);
                   }}
-                  className="h-6 px-2 text-[11px] border-slate-800 bg-slate-900 text-slate-300 hover:text-amber-300"
+                  className="min-h-[36px] px-2.5 text-xs cursor-pointer"
                 >
                   +{d} ngày
                 </Button>
               ))}
             </div>
             {(data?.items.length ?? 0) > 1 && (
-              <div className="flex items-center gap-2 pt-1">
+              <div className="flex items-center gap-2 pt-1 min-h-[44px]">
                 <Switch
                   id="apply-all-expiry"
                   checked={editExpiryApplyAll}
@@ -828,7 +1101,7 @@ export function TabProxies({ onSummaryChange }: TabProxiesProps = {}) {
                 />
                 <Label
                   htmlFor="apply-all-expiry"
-                  className="text-xs text-slate-300"
+                  className="text-xs text-foreground"
                 >
                   Áp dụng cùng hạn dùng này cho toàn bộ {data?.items.length}{" "}
                   proxy trong danh sách
@@ -836,16 +1109,16 @@ export function TabProxies({ onSummaryChange }: TabProxiesProps = {}) {
               </div>
             )}
             {editExpiryError && (
-              <div className="rounded-lg border border-rose-500/40 bg-rose-500/10 p-2 text-xs text-rose-300">
+              <div className="rounded-lg border border-rose-500/40 bg-rose-500/10 p-2.5 text-xs text-rose-700 dark:text-rose-300">
                 {editExpiryError}
               </div>
             )}
-            <DialogFooter>
+            <DialogFooter className="gap-2">
               <Button
                 type="button"
                 variant="outline"
                 onClick={() => setEditingExpiryProxy(null)}
-                className="border-slate-700 bg-slate-900 text-slate-300"
+                className="min-h-[44px] sm:min-h-[40px]"
               >
                 Huỷ
               </Button>
@@ -853,7 +1126,7 @@ export function TabProxies({ onSummaryChange }: TabProxiesProps = {}) {
                 type="submit"
                 loading={savingExpiry}
                 loadingText="Đang lưu..."
-                className="bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold"
+                className="min-h-[44px] sm:min-h-[40px] bg-amber-500 hover:bg-amber-600 text-zinc-950 font-bold"
               >
                 Lưu hạn dùng
               </Button>
@@ -868,32 +1141,35 @@ export function TabProxies({ onSummaryChange }: TabProxiesProps = {}) {
           if (!o) setDeleting(null);
         }}
       >
-        <DialogContent className="bg-slate-950 border-slate-800 text-slate-100 sm:max-w-sm">
+        <DialogContent className="bg-card border-border text-foreground sm:max-w-sm">
           <DialogHeader>
-            <DialogTitle className="text-white">Xác nhận xoá proxy</DialogTitle>
-            <DialogDescription className="text-slate-400 text-xs">
+            <DialogTitle className="text-foreground font-heading">
+              Xác nhận xoá proxy
+            </DialogTitle>
+            <DialogDescription className="text-muted-foreground text-xs">
               Xoá{" "}
-              <strong className="text-amber-300 font-mono">
+              <strong className="text-amber-700 dark:text-amber-300 font-mono">
                 {deleting?.host}:{deleting?.port}
               </strong>
               ? Các tài khoản đang gán proxy này sẽ tự chuyển sang proxy khác.
             </DialogDescription>
           </DialogHeader>
-          <DialogFooter>
+          <DialogFooter className="gap-2">
             <Button
               type="button"
               variant="outline"
               onClick={() => setDeleting(null)}
-              className="border-slate-700 bg-slate-900 text-slate-300"
+              className="min-h-[44px] sm:min-h-[40px]"
             >
               Huỷ
             </Button>
             <Button
               type="button"
+              variant="destructive"
               loading={isDeleting}
               loadingText="Đang xoá..."
               onClick={() => void confirmDelete()}
-              className="bg-rose-600 hover:bg-rose-700 text-white font-bold"
+              className="min-h-[44px] sm:min-h-[40px] font-bold"
             >
               Xác nhận xoá
             </Button>
@@ -907,12 +1183,12 @@ export function TabProxies({ onSummaryChange }: TabProxiesProps = {}) {
           if (!o) setReplayPreview(null);
         }}
       >
-        <DialogContent className="bg-slate-950 border-slate-800 text-slate-100 sm:max-w-md">
+        <DialogContent className="bg-card border-border text-foreground sm:max-w-md">
           <DialogHeader>
-            <DialogTitle className="text-white">
+            <DialogTitle className="text-foreground font-heading">
               Kích hoạt lại lượt lỗi
             </DialogTitle>
-            <DialogDescription className="text-slate-400 text-xs">
+            <DialogDescription className="text-muted-foreground text-xs">
               Sẽ chạy lại {replayPreview?.redemptions.matched ?? 0} lượt đổi mã,
               điểm danh lại {replayPreview?.checkins.failed ?? 0} tài khoản lỗi
               ngày {replayPreview?.checkins.game_day} và khôi phục{" "}
@@ -920,7 +1196,7 @@ export function TabProxies({ onSummaryChange }: TabProxiesProps = {}) {
               hết hạn nhầm.
             </DialogDescription>
           </DialogHeader>
-          <div className="text-xs text-slate-300 space-y-0.5">
+          <div className="text-xs text-muted-foreground space-y-0.5">
             {Object.entries(replayPreview?.redemptions.by_code ?? {}).map(
               ([code, n]) => (
                 <div key={code} className="font-mono">
@@ -929,12 +1205,12 @@ export function TabProxies({ onSummaryChange }: TabProxiesProps = {}) {
               )
             )}
           </div>
-          <DialogFooter>
+          <DialogFooter className="gap-2">
             <Button
               type="button"
               variant="outline"
               onClick={() => setReplayPreview(null)}
-              className="border-slate-700 bg-slate-900 text-slate-300"
+              className="min-h-[44px] sm:min-h-[40px]"
             >
               Huỷ
             </Button>
@@ -943,7 +1219,7 @@ export function TabProxies({ onSummaryChange }: TabProxiesProps = {}) {
               loading={isReplaying}
               loadingText="Đang chạy lại..."
               onClick={() => void runReplay()}
-              className="bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold"
+              className="min-h-[44px] sm:min-h-[40px] bg-amber-500 hover:bg-amber-600 text-zinc-950 font-bold"
             >
               Xác nhận chạy lại
             </Button>

@@ -216,6 +216,7 @@ export interface AdminGiftCodeItem {
   discovered_at: string;
   redeemed_count: number;
   total_accounts: number;
+  active_eligible_count?: number;
   rewards?: string;
   is_public: boolean;
 }
@@ -595,6 +596,13 @@ export interface AdminWhaleAnalyticsKpis {
   point_to_vnd_rate: number;
 }
 
+export interface AdminSpenderTierThresholds {
+  mega_whale_vnd: number;
+  whale_vnd: number;
+  dolphin_vnd: number;
+  payer_min_vnd: number;
+}
+
 export interface AdminWhaleAnalyticsSummary {
   total_accounts: number;
   paying_accounts_count: number;
@@ -604,6 +612,7 @@ export interface AdminWhaleAnalyticsSummary {
   store_revenue_pts: number;
   store_revenue_vnd_est: number;
   store_point_to_vnd_rate: number;
+  tier_thresholds?: AdminSpenderTierThresholds;
   tier_counts: Record<SpenderTier, number>;
   active_spenders_count: number;
   dormant_whales_count: number;

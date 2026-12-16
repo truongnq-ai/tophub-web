@@ -1,11 +1,10 @@
 "use client";
 
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   Megaphone,
   Plus,
   Trash2,
-  RefreshCw,
   ArrowUp,
   ArrowDown,
   Pencil,
@@ -42,6 +41,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { TableContainer, TableSkeletonRows } from "@/components/ui/table-loader";
+import { useIsMobile } from "@/hooks/use-is-mobile";
 import {
   getAdminAnnouncementsAction,
   createAdminAnnouncementAction,
@@ -72,43 +72,50 @@ const TYPE_META: Record<
   CALCULATOR: {
     label: "Tính Toán (Máy tính nhảy số)",
     desc: "Hiển thị icon máy tính kèm màn hình số nhảy LED sống động",
-    badgeClass: "bg-amber-500/15 text-amber-300 border-amber-500/35",
+    badgeClass:
+      "bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/35",
     defaultHref: "/calculators",
   },
   FEATURE: {
     label: "Tính Năng Mới",
     desc: "Tự động chọn icon theo đường dẫn (/calculators hoặc /guides)",
-    badgeClass: "bg-amber-500/15 text-amber-300 border-amber-500/35",
+    badgeClass:
+      "bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/35",
     defaultHref: "/calculators",
   },
   GUIDE: {
     label: "Cẩm Nang / Guild (Sách mở)",
     desc: "Hiển thị quyển sách mở lật trang kèm hạt sáng tri thức",
-    badgeClass: "bg-emerald-500/15 text-emerald-300 border-emerald-500/35",
+    badgeClass:
+      "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/35",
     defaultHref: "/guides",
   },
   GIFTCODE: {
     label: "Giftcode (Rương quà)",
     desc: "Hiển thị rương quà nhún nhảy thu hút người chơi",
-    badgeClass: "bg-purple-500/15 text-purple-300 border-purple-500/35",
+    badgeClass:
+      "bg-purple-500/15 text-purple-700 dark:text-purple-300 border-purple-500/35",
     defaultHref: "/",
   },
   EVENT: {
     label: "Sự Kiện (Cúp chiến thắng)",
     desc: "Hiển thị cúp vàng sự kiện phát sáng",
-    badgeClass: "bg-blue-500/15 text-blue-300 border-blue-500/35",
+    badgeClass:
+      "bg-blue-500/15 text-blue-700 dark:text-blue-300 border-blue-500/35",
     defaultHref: "/guides",
   },
   MAINTENANCE: {
     label: "Hệ Thống / Bảo Trì (Khiên)",
     desc: "Hiển thị khiên bảo vệ kèm bánh răng xoay",
-    badgeClass: "bg-rose-500/15 text-rose-300 border-rose-500/35",
+    badgeClass:
+      "bg-rose-500/15 text-rose-700 dark:text-rose-300 border-rose-500/35",
     defaultHref: "/",
   },
 };
 
 interface TabAnnouncementsProps {
   onSummaryChange?: (summary: { active: number; total: number }) => void;
+  refreshSignal?: number;
 }
 
 interface FormState {
@@ -139,7 +146,11 @@ const EMPTY_FORM: FormState = {
   endsAt: "",
 };
 
-export function TabAnnouncements({ onSummaryChange }: TabAnnouncementsProps = {}) {
+export function TabAnnouncements({
+  onSummaryChange,
+  refreshSignal,
+}: TabAnnouncementsProps = {}) {
+  const isMobile = useIsMobile();
   const [items, setItems] = useState<AdminAnnouncementItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -155,6 +166,7 @@ export function TabAnnouncements({ onSummaryChange }: TabAnnouncementsProps = {}
   const [deletingItem, setDeletingItem] =
     useState<AdminAnnouncementItem | null>(null);
   const [resetConfirmOpen, setResetConfirmOpen] = useState(false);
+  const prevRefreshSignalRef = useRef(refreshSignal);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -177,6 +189,16 @@ export function TabAnnouncements({ onSummaryChange }: TabAnnouncementsProps = {}
   useEffect(() => {
     void load();
   }, [load]);
+
+  useEffect(() => {
+    if (
+      refreshSignal !== undefined &&
+      refreshSignal !== prevRefreshSignalRef.current
+    ) {
+      prevRefreshSignalRef.current = refreshSignal;
+      void load();
+    }
+  }, [refreshSignal, load]);
 
   const openCreateDialog = () => {
     setEditingItem(null);
@@ -243,7 +265,9 @@ export function TabAnnouncements({ onSummaryChange }: TabAnnouncementsProps = {}
     if (res?.success) {
       await load();
     } else {
-      setError(res?.error?.message || "Không thể cập nhật trạng thái thông báo.");
+      setError(
+        res?.error?.message || "Không thể cập nhật trạng thái thông báo."
+      );
     }
   };
 
@@ -328,7 +352,9 @@ export function TabAnnouncements({ onSummaryChange }: TabAnnouncementsProps = {}
         setResetConfirmOpen(false);
         await load();
       } else {
-        setError(res?.error?.message || "Không thể khôi phục thông báo mặc định.");
+        setError(
+          res?.error?.message || "Không thể khôi phục thông báo mặc định."
+        );
       }
     } finally {
       setSaving(false);
@@ -342,25 +368,25 @@ export function TabAnnouncements({ onSummaryChange }: TabAnnouncementsProps = {}
   return (
     <div className="space-y-6">
       {/* 1. Live RPG Game Ticker Preview Card */}
-      <Card className="border-amber-500/30 bg-slate-950/60 overflow-hidden">
+      <Card className="border-amber-500/35 bg-card overflow-hidden shadow-sm">
         <CardHeader className="pb-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
           <div>
-            <CardTitle className="flex items-center gap-2 text-base font-heading">
-              <Eye className="h-4 w-4 text-amber-400" />
+            <CardTitle className="flex items-center gap-2 text-base font-heading text-foreground">
+              <Eye className="h-4 w-4 text-amber-600 dark:text-amber-400 shrink-0" />
               Xem Trước Thanh Thông Báo Chạy Ngang (Live Game Ticker)
             </CardTitle>
-            <CardDescription className="text-xs">
+            <CardDescription className="text-xs text-muted-foreground">
               Mô phỏng trực tiếp hiệu ứng chuông lúc lắc bên trái và biểu tượng
               máy tính nhảy số / quyển sách mở bên phải ngoài trang chủ.
             </CardDescription>
           </div>
-          <div className="flex items-center gap-1.5 self-start sm:self-auto">
+          <div className="flex items-center gap-2 self-start sm:self-auto">
             <Button
               type="button"
               size="sm"
               variant={previewLocale === "vi" ? "default" : "outline"}
               onClick={() => setPreviewLocale("vi")}
-              className="h-8 text-xs font-bold"
+              className="min-h-[44px] sm:min-h-[36px] text-xs font-bold cursor-pointer"
             >
               Tiếng Việt (VI)
             </Button>
@@ -369,20 +395,20 @@ export function TabAnnouncements({ onSummaryChange }: TabAnnouncementsProps = {}
               size="sm"
               variant={previewLocale === "en" ? "default" : "outline"}
               onClick={() => setPreviewLocale("en")}
-              className="h-8 text-xs font-bold"
+              className="min-h-[44px] sm:min-h-[36px] text-xs font-bold cursor-pointer"
             >
               English (EN)
             </Button>
           </div>
         </CardHeader>
-        <CardContent className="p-0 border-t border-slate-800/80">
+        <CardContent className="p-0 border-t border-border/70">
           {activeCount > 0 ? (
             <HomeAnnouncementTicker
               locale={previewLocale}
               announcements={items}
             />
           ) : (
-            <div className="p-4 text-center text-xs text-slate-400 bg-slate-900/40">
+            <div className="p-4 text-center text-xs text-muted-foreground bg-muted/40">
               Hiện không có thông báo nào đang bật — Thanh thông báo ngoài trang
               chủ sẽ tự động ẩn gọn gàng.
             </div>
@@ -391,47 +417,32 @@ export function TabAnnouncements({ onSummaryChange }: TabAnnouncementsProps = {}
       </Card>
 
       {/* 2. Main Configuration Card */}
-      <Card className="border-slate-800 bg-slate-950/60">
-        <CardHeader className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-          <div>
-            <CardTitle className="flex items-center gap-2 text-lg font-heading">
-              <Megaphone className="h-5 w-5 text-amber-400" />
+      <Card className="border-border bg-card shadow-sm">
+        <CardHeader className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 border-b border-border/60 pb-4">
+          <div className="min-w-0 space-y-1">
+            <CardTitle className="flex items-center gap-2 text-lg sm:text-xl font-heading text-foreground">
+              <Megaphone className="h-5 w-5 text-amber-600 dark:text-amber-400 shrink-0" />
               Quản Lý Thông Báo Chạy Ngang (System Announcements)
             </CardTitle>
-            <CardDescription className="text-xs">
+            <CardDescription className="text-xs sm:text-sm text-muted-foreground">
               Cấu hình nội dung song ngữ, hiệu ứng icon game (Tính toán máy tính
               nhảy số, Cẩm nang mở sách, Giftcode...) và thứ tự hiển thị.
             </CardDescription>
           </div>
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
             <Button
               type="button"
               variant="outline"
-              size="sm"
-              onClick={() => void load()}
-              disabled={loading}
-              className="text-xs"
-            >
-              <RefreshCw
-                className={`h-4 w-4 mr-1.5 ${loading ? "animate-spin" : ""}`}
-              />
-              Làm mới
-            </Button>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
               onClick={() => setResetConfirmOpen(true)}
-              className="text-xs"
+              className="min-h-[44px] sm:min-h-[40px] text-xs font-semibold cursor-pointer"
             >
               <RotateCcw className="h-4 w-4 mr-1.5" />
               Khôi phục mặc định
             </Button>
             <Button
               type="button"
-              size="sm"
               onClick={openCreateDialog}
-              className="text-xs font-bold"
+              className="min-h-[44px] sm:min-h-[40px] bg-amber-500 hover:bg-amber-600 text-zinc-950 text-xs font-bold cursor-pointer"
             >
               <Plus className="h-4 w-4 mr-1.5" />
               Thêm thông báo mới
@@ -439,33 +450,35 @@ export function TabAnnouncements({ onSummaryChange }: TabAnnouncementsProps = {}
           </div>
         </CardHeader>
 
-        <CardContent className="space-y-4">
+        <CardContent className="space-y-4 pt-4">
           {/* Quick KPI Chips */}
           <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-            <div className="rounded-xl border border-slate-800 bg-slate-900/60 p-3">
-              <div className="text-xs text-slate-400">Tổng thông báo</div>
-              <div className="text-2xl font-bold font-mono text-white">
+            <div className="rounded-xl bg-muted/45 dark:bg-muted/25 p-3">
+              <div className="text-xs text-muted-foreground">Tổng thông báo</div>
+              <div className="text-2xl font-bold font-mono text-foreground">
                 {items.length}
               </div>
             </div>
             <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3">
-              <div className="text-xs text-emerald-300">Đang phát sóng</div>
-              <div className="text-2xl font-bold font-mono text-emerald-300">
+              <div className="text-xs font-medium text-emerald-700 dark:text-emerald-300">
+                Đang phát sóng
+              </div>
+              <div className="text-2xl font-bold font-mono text-emerald-700 dark:text-emerald-300">
                 {activeCount}
               </div>
             </div>
             <div className="col-span-2 sm:col-span-1 rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 flex items-center gap-3">
-              <div className="h-9 w-9 rounded-full bg-amber-500 text-slate-950 flex items-center justify-center shrink-0">
+              <div className="h-9 w-9 rounded-full bg-amber-500 text-zinc-950 flex items-center justify-center shrink-0">
                 <GameBroadcastBellIcon
                   data-testid="admin-preview-bell-icon"
                   className="h-4 w-4"
                 />
               </div>
               <div className="min-w-0">
-                <div className="text-xs font-bold text-amber-300">
+                <div className="text-xs font-bold text-amber-700 dark:text-amber-300">
                   Hiệu ứng Game 2 bên
                 </div>
-                <div className="text-xs text-slate-300 truncate">
+                <div className="text-xs text-muted-foreground truncate">
                   Chuông lúc lắc + Icon ngữ cảnh động
                 </div>
               </div>
@@ -473,187 +486,338 @@ export function TabAnnouncements({ onSummaryChange }: TabAnnouncementsProps = {}
           </div>
 
           {error && (
-            <div className="rounded-lg border border-rose-500/40 bg-rose-500/10 p-3 text-xs text-rose-300">
+            <div className="rounded-xl border border-rose-500/40 bg-rose-500/10 p-3 text-xs text-rose-700 dark:text-rose-300">
               {error}
             </div>
           )}
 
-          {/* Announcements Table */}
-          <TableContainer
-            isOverlayLoading={loading && items.length > 0}
-            overlayLabel="Đang tải danh sách thông báo..."
-            className="rounded-xl border border-slate-800"
-          >
-            <div className="overflow-x-auto">
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead className="w-[88px]">Thứ tự</TableHead>
-                    <TableHead className="w-[180px]">Loại & Hiệu ứng</TableHead>
-                    <TableHead>Nội dung thông báo (VI / EN)</TableHead>
-                    <TableHead className="w-[180px]">Đích đến & CTA</TableHead>
-                    <TableHead className="w-[110px]">Hiển thị</TableHead>
-                    <TableHead className="text-right w-[110px]">
-                      Thao tác
-                    </TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {loading && items.length === 0 ? (
-                    <TableSkeletonRows rows={3} columns={6} />
-                  ) : items.length === 0 ? (
-                    <TableRow>
-                      <TableCell
-                        colSpan={6}
-                        className="text-center text-slate-400 py-8 text-sm"
-                      >
-                        Chưa có thông báo nào. Nhấn “Thêm thông báo mới” để tạo.
-                      </TableCell>
-                    </TableRow>
-                  ) : (
-                    items.map((item, idx) => {
-                    const visualKind = resolveAnnouncementVisualKind(item);
-                    const meta = TYPE_META[item.type] ?? TYPE_META.CALCULATOR;
-                    return (
-                      <TableRow key={item.id}>
-                        <TableCell>
-                          <div className="flex items-center gap-1">
-                            <span className="font-mono text-xs text-slate-400 w-5">
-                              #{idx + 1}
-                            </span>
-                            <Button
-                              type="button"
-                              size="icon"
-                              variant="ghost"
-                              title="Chuyển lên"
-                              disabled={idx === 0}
-                              onClick={() => void handleMove(idx, -1)}
-                              className="h-7 w-7"
-                            >
-                              <ArrowUp className="h-3.5 w-3.5" />
-                            </Button>
-                            <Button
-                              type="button"
-                              size="icon"
-                              variant="ghost"
-                              title="Chuyển xuống"
-                              disabled={idx === items.length - 1}
-                              onClick={() => void handleMove(idx, 1)}
-                              className="h-7 w-7"
-                            >
-                              <ArrowDown className="h-3.5 w-3.5" />
-                            </Button>
-                          </div>
-                        </TableCell>
+          {isMobile ? (
+            <div className="divide-y divide-border/60">
+              {loading && items.length === 0 ? (
+                <div className="py-8 text-center text-sm text-muted-foreground">
+                  Đang tải danh sách thông báo...
+                </div>
+              ) : items.length === 0 ? (
+                <div className="py-8 text-center text-sm text-muted-foreground">
+                  Chưa có thông báo nào. Nhấn “Thêm thông báo mới” để tạo.
+                </div>
+              ) : (
+                items.map((item, idx) => {
+                  const visualKind = resolveAnnouncementVisualKind(item);
+                  const meta = TYPE_META[item.type] ?? TYPE_META.CALCULATOR;
+                  return (
+                    <div key={item.id} className="py-3.5 space-y-2.5">
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="flex flex-wrap items-center gap-2 min-w-0">
+                          <span className="font-mono text-xs font-bold text-muted-foreground">
+                            #{idx + 1}
+                          </span>
+                          <span
+                            className={`inline-flex items-center gap-1.5 w-fit rounded-full border px-2.5 py-0.5 text-xs font-semibold ${meta.badgeClass}`}
+                          >
+                            <AnnouncementContextIcon
+                              kind={visualKind}
+                              showLiveDigits={visualKind === "calculator"}
+                              className="h-3.5 w-3.5"
+                            />
+                            <span>{item.type}</span>
+                          </span>
+                        </div>
 
-                        <TableCell>
-                          <div className="flex flex-col gap-1.5">
-                            <span
-                              className={`inline-flex items-center gap-1.5 w-fit rounded-full border px-2.5 py-0.5 text-xs font-semibold ${meta.badgeClass}`}
-                            >
-                              <AnnouncementContextIcon
-                                kind={visualKind}
-                                showLiveDigits={visualKind === "calculator"}
-                                className="h-3.5 w-3.5"
-                              />
-                              <span>{item.type}</span>
-                            </span>
-                            <span className="text-xs text-slate-400">
-                              Badge: <strong>{item.badge.vi}</strong> /{" "}
-                              {item.badge.en}
-                            </span>
-                          </div>
-                        </TableCell>
-
-                        <TableCell className="max-w-md">
-                          <div className="space-y-1">
-                            <div className="text-xs font-medium text-slate-100 line-clamp-2">
-                              <span className="text-amber-400 font-bold mr-1">
-                                [VI]
-                              </span>
-                              {item.message.vi}
-                            </div>
-                            <div className="text-xs text-slate-400 line-clamp-2">
-                              <span className="text-slate-300 font-bold mr-1">
-                                [EN]
-                              </span>
-                              {item.message.en}
-                            </div>
-                          </div>
-                        </TableCell>
-
-                        <TableCell>
-                          <div className="space-y-1 text-xs">
-                            <div className="inline-flex items-center gap-1 font-mono text-amber-300">
-                              <ExternalLink className="h-3 w-3 shrink-0" />
-                              <span className="truncate max-w-[140px]">
-                                {item.href}
-                              </span>
-                            </div>
-                            <div className="text-slate-300">
-                              {item.ctaLabel.vi} / {item.ctaLabel.en}
-                            </div>
-                          </div>
-                        </TableCell>
-
-                        <TableCell>
+                        <div className="min-h-[44px] flex items-center shrink-0">
                           <Switch
                             checked={item.isActive}
-                            onCheckedChange={() => void handleToggleActive(item)}
+                            className={item.isActive ? "!bg-emerald-500" : ""}
+                            onCheckedChange={() =>
+                              void handleToggleActive(item)
+                            }
                             aria-label={`Bật/tắt thông báo ${item.badge.vi}`}
                           />
-                        </TableCell>
+                        </div>
+                      </div>
 
-                        <TableCell className="text-right space-x-1">
-                          <Button
-                            type="button"
-                            size="sm"
-                            variant="outline"
-                            title="Chỉnh sửa thông báo"
-                            onClick={() => openEditDialog(item)}
-                          >
-                            <Pencil className="h-3.5 w-3.5" />
-                          </Button>
-                          <Button
-                            type="button"
-                            size="sm"
-                            variant="ghost"
-                            title="Xóa thông báo"
-                            onClick={() => setDeletingItem(item)}
-                          >
-                            <Trash2 className="h-4 w-4 text-rose-400" />
-                          </Button>
+                      <div className="text-xs text-muted-foreground">
+                        Badge:{" "}
+                        <strong className="text-foreground">
+                          {item.badge.vi}
+                        </strong>{" "}
+                        / {item.badge.en}
+                      </div>
+
+                      <div className="space-y-1 rounded-lg bg-muted/45 px-3 py-2">
+                        <div className="text-xs font-medium text-foreground">
+                          <span className="text-amber-700 dark:text-amber-300 font-bold mr-1">
+                            [VI]
+                          </span>
+                          {item.message.vi}
+                        </div>
+                        <div className="text-xs text-muted-foreground">
+                          <span className="font-bold text-foreground mr-1">
+                            [EN]
+                          </span>
+                          {item.message.en}
+                        </div>
+                      </div>
+
+                      <div className="flex items-center justify-between gap-2 text-xs">
+                        <div className="inline-flex items-center gap-1 font-mono text-amber-700 dark:text-amber-300 truncate">
+                          <ExternalLink className="h-3.5 w-3.5 shrink-0" />
+                          <span className="truncate">{item.href}</span>
+                        </div>
+                        <span className="text-muted-foreground truncate">
+                          {item.ctaLabel.vi}
+                        </span>
+                      </div>
+
+                      <div className="flex items-center gap-2 pt-1">
+                        <Button
+                          type="button"
+                          variant="outline"
+                          title="Chuyển lên"
+                          disabled={idx === 0}
+                          onClick={() => void handleMove(idx, -1)}
+                          className="min-h-[44px] min-w-[44px]"
+                        >
+                          <ArrowUp className="h-4 w-4" />
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          title="Chuyển xuống"
+                          disabled={idx === items.length - 1}
+                          onClick={() => void handleMove(idx, 1)}
+                          className="min-h-[44px] min-w-[44px]"
+                        >
+                          <ArrowDown className="h-4 w-4" />
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          title="Chỉnh sửa thông báo"
+                          onClick={() => openEditDialog(item)}
+                          className="flex-1 min-h-[44px] text-xs font-semibold"
+                        >
+                          <Pencil className="h-4 w-4 mr-1.5" />
+                          Chỉnh sửa
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          title="Xóa thông báo"
+                          onClick={() => setDeletingItem(item)}
+                          className="min-h-[44px] min-w-[44px] text-rose-600 dark:text-rose-400"
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </Button>
+                      </div>
+                    </div>
+                  );
+                })
+              )}
+            </div>
+          ) : (
+            <TableContainer
+              isOverlayLoading={loading && items.length > 0}
+              overlayLabel="Đang tải danh sách thông báo..."
+              className="rounded-xl border border-border"
+            >
+              <div className="overflow-x-auto">
+                <Table>
+                  <TableHeader className="bg-muted/50">
+                    <TableRow className="border-border">
+                      <TableHead className="w-[100px] text-muted-foreground text-xs font-heading font-bold">
+                        Thứ tự
+                      </TableHead>
+                      <TableHead className="w-[190px] text-muted-foreground text-xs font-heading font-bold">
+                        Loại &amp; Hiệu ứng
+                      </TableHead>
+                      <TableHead className="text-muted-foreground text-xs font-heading font-bold">
+                        Nội dung thông báo (VI / EN)
+                      </TableHead>
+                      <TableHead className="w-[190px] text-muted-foreground text-xs font-heading font-bold">
+                        Đích đến &amp; CTA
+                      </TableHead>
+                      <TableHead className="w-[110px] text-muted-foreground text-xs font-heading font-bold">
+                        Hiển thị
+                      </TableHead>
+                      <TableHead className="text-right w-[120px] text-muted-foreground text-xs font-heading font-bold">
+                        Thao tác
+                      </TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {loading && items.length === 0 ? (
+                      <TableSkeletonRows rows={3} columns={6} />
+                    ) : items.length === 0 ? (
+                      <TableRow>
+                        <TableCell
+                          colSpan={6}
+                          className="text-center text-muted-foreground py-8 text-sm"
+                        >
+                          Chưa có thông báo nào. Nhấn “Thêm thông báo mới” để
+                          tạo.
                         </TableCell>
                       </TableRow>
-                    );
-                  })
-                )}
-              </TableBody>
-            </Table>
-          </div>
-        </TableContainer>
+                    ) : (
+                      items.map((item, idx) => {
+                        const visualKind = resolveAnnouncementVisualKind(item);
+                        const meta =
+                          TYPE_META[item.type] ?? TYPE_META.CALCULATOR;
+                        return (
+                          <TableRow
+                            key={item.id}
+                            className="border-border/70 hover:bg-muted/40"
+                          >
+                            <TableCell>
+                              <div className="flex items-center gap-1">
+                                <span className="font-mono text-xs text-muted-foreground w-5">
+                                  #{idx + 1}
+                                </span>
+                                <Button
+                                  type="button"
+                                  size="icon"
+                                  variant="ghost"
+                                  title="Chuyển lên"
+                                  disabled={idx === 0}
+                                  onClick={() => void handleMove(idx, -1)}
+                                  className="h-9 w-9 cursor-pointer"
+                                >
+                                  <ArrowUp className="h-4 w-4" />
+                                </Button>
+                                <Button
+                                  type="button"
+                                  size="icon"
+                                  variant="ghost"
+                                  title="Chuyển xuống"
+                                  disabled={idx === items.length - 1}
+                                  onClick={() => void handleMove(idx, 1)}
+                                  className="h-9 w-9 cursor-pointer"
+                                >
+                                  <ArrowDown className="h-4 w-4" />
+                                </Button>
+                              </div>
+                            </TableCell>
+
+                            <TableCell>
+                              <div className="flex flex-col gap-1.5">
+                                <span
+                                  className={`inline-flex items-center gap-1.5 w-fit rounded-full border px-2.5 py-0.5 text-xs font-semibold ${meta.badgeClass}`}
+                                >
+                                  <AnnouncementContextIcon
+                                    kind={visualKind}
+                                    showLiveDigits={visualKind === "calculator"}
+                                    className="h-3.5 w-3.5"
+                                  />
+                                  <span>{item.type}</span>
+                                </span>
+                                <span className="text-xs text-muted-foreground">
+                                  Badge:{" "}
+                                  <strong className="text-foreground">
+                                    {item.badge.vi}
+                                  </strong>{" "}
+                                  / {item.badge.en}
+                                </span>
+                              </div>
+                            </TableCell>
+
+                            <TableCell className="max-w-md">
+                              <div className="space-y-1">
+                                <div className="text-xs font-medium text-foreground line-clamp-2">
+                                  <span className="text-amber-700 dark:text-amber-300 font-bold mr-1">
+                                    [VI]
+                                  </span>
+                                  {item.message.vi}
+                                </div>
+                                <div className="text-xs text-muted-foreground line-clamp-2">
+                                  <span className="text-foreground font-bold mr-1">
+                                    [EN]
+                                  </span>
+                                  {item.message.en}
+                                </div>
+                              </div>
+                            </TableCell>
+
+                            <TableCell>
+                              <div className="space-y-1 text-xs">
+                                <div className="inline-flex items-center gap-1 font-mono text-amber-700 dark:text-amber-300">
+                                  <ExternalLink className="h-3.5 w-3.5 shrink-0" />
+                                  <span className="truncate max-w-[140px]">
+                                    {item.href}
+                                  </span>
+                                </div>
+                                <div className="text-muted-foreground">
+                                  {item.ctaLabel.vi} / {item.ctaLabel.en}
+                                </div>
+                              </div>
+                            </TableCell>
+
+                            <TableCell>
+                              <Switch
+                                checked={item.isActive}
+                                className={
+                                  item.isActive ? "!bg-emerald-500" : ""
+                                }
+                                onCheckedChange={() =>
+                                  void handleToggleActive(item)
+                                }
+                                aria-label={`Bật/tắt thông báo ${item.badge.vi}`}
+                              />
+                            </TableCell>
+
+                            <TableCell className="text-right space-x-1">
+                              <Button
+                                type="button"
+                                size="icon"
+                                variant="outline"
+                                title="Chỉnh sửa thông báo"
+                                onClick={() => openEditDialog(item)}
+                                className="h-9 w-9 cursor-pointer"
+                              >
+                                <Pencil className="h-4 w-4" />
+                              </Button>
+                              <Button
+                                type="button"
+                                size="icon"
+                                variant="ghost"
+                                title="Xóa thông báo"
+                                onClick={() => setDeletingItem(item)}
+                                className="h-9 w-9 text-rose-600 dark:text-rose-400 cursor-pointer"
+                              >
+                                <Trash2 className="h-4 w-4" />
+                              </Button>
+                            </TableCell>
+                          </TableRow>
+                        );
+                      })
+                    )}
+                  </TableBody>
+                </Table>
+              </div>
+            </TableContainer>
+          )}
         </CardContent>
       </Card>
 
       {/* Create / Edit Modal Dialog */}
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
-        <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
+        <DialogContent className="bg-card border-border text-foreground max-w-2xl max-h-[90vh] overflow-y-auto">
           <DialogHeader>
-            <DialogTitle>
+            <DialogTitle className="font-heading text-foreground">
               {editingItem
                 ? "Chỉnh sửa thông báo chạy ngang"
                 : "Thêm thông báo chạy ngang mới"}
             </DialogTitle>
-            <DialogDescription className="text-xs">
+            <DialogDescription className="text-xs text-muted-foreground">
               Chọn loại thông báo để tự động áp dụng hiệu ứng icon tương ứng
-              (Máy tính nhảy số cho Tính toán, Quyển sách mở cho Cẩm nang/Guild).
+              (Máy tính nhảy số cho Tính toán, Quyển sách mở cho Cẩm
+              nang/Guild).
             </DialogDescription>
           </DialogHeader>
 
           <form onSubmit={handleSaveForm} className="space-y-4">
             {/* Quick Presets */}
-            <div className="flex flex-wrap items-center gap-2 rounded-lg border border-slate-800 bg-slate-900/60 p-2.5">
-              <span className="text-xs font-semibold text-slate-400 mr-1">
+            <div className="flex flex-wrap items-center gap-2 rounded-xl bg-muted/45 p-3">
+              <span className="text-xs font-semibold text-muted-foreground mr-1">
                 Mẫu nhanh:
               </span>
               <Button
@@ -661,7 +825,7 @@ export function TabAnnouncements({ onSummaryChange }: TabAnnouncementsProps = {}
                 size="sm"
                 variant="outline"
                 onClick={() => applyPreset("CALCULATOR")}
-                className="h-7 text-xs"
+                className="min-h-[36px] text-xs cursor-pointer"
               >
                 Mẫu Tính Toán (Máy tính nhảy số)
               </Button>
@@ -670,7 +834,7 @@ export function TabAnnouncements({ onSummaryChange }: TabAnnouncementsProps = {}
                 size="sm"
                 variant="outline"
                 onClick={() => applyPreset("GUIDE")}
-                className="h-7 text-xs"
+                className="min-h-[36px] text-xs cursor-pointer"
               >
                 Mẫu Cẩm Nang / Guild (Sách mở)
               </Button>
@@ -679,7 +843,7 @@ export function TabAnnouncements({ onSummaryChange }: TabAnnouncementsProps = {}
                 size="sm"
                 variant="outline"
                 onClick={() => applyPreset("GIFTCODE")}
-                className="h-7 text-xs"
+                className="min-h-[36px] text-xs cursor-pointer"
               >
                 Mẫu Giftcode (Rương quà)
               </Button>
@@ -687,7 +851,9 @@ export function TabAnnouncements({ onSummaryChange }: TabAnnouncementsProps = {}
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div className="space-y-1.5">
-                <Label htmlFor="ann-type">Loại thông báo & Hiệu ứng Icon</Label>
+                <Label htmlFor="ann-type">
+                  Loại thông báo &amp; Hiệu ứng Icon
+                </Label>
                 <select
                   id="ann-type"
                   value={form.type}
@@ -697,7 +863,7 @@ export function TabAnnouncements({ onSummaryChange }: TabAnnouncementsProps = {}
                       type: e.target.value as AdminAnnouncementType,
                     }))
                   }
-                  className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+                  className="flex min-h-[44px] sm:min-h-[40px] w-full rounded-md border border-input bg-background px-3 py-2 text-base sm:text-sm"
                 >
                   <option value="CALCULATOR">
                     CALCULATOR — Máy tính nhảy số (Tính toán)
@@ -728,6 +894,7 @@ export function TabAnnouncements({ onSummaryChange }: TabAnnouncementsProps = {}
                   }
                   placeholder="/calculators hoặc /guides"
                   required
+                  className="min-h-[44px] sm:min-h-[40px] text-base sm:text-sm"
                 />
               </div>
             </div>
@@ -743,6 +910,7 @@ export function TabAnnouncements({ onSummaryChange }: TabAnnouncementsProps = {}
                   }
                   placeholder="VD: TÍNH NĂNG MỚI, CẨM NANG..."
                   required
+                  className="min-h-[44px] sm:min-h-[40px] text-base sm:text-sm"
                 />
               </div>
               <div className="space-y-1.5">
@@ -755,6 +923,7 @@ export function TabAnnouncements({ onSummaryChange }: TabAnnouncementsProps = {}
                   }
                   placeholder="e.g. NEW FEATURE, GUIDES..."
                   required
+                  className="min-h-[44px] sm:min-h-[40px] text-base sm:text-sm"
                 />
               </div>
             </div>
@@ -770,6 +939,7 @@ export function TabAnnouncements({ onSummaryChange }: TabAnnouncementsProps = {}
                 }
                 placeholder="Nhập nội dung thông báo chạy ngang bằng Tiếng Việt..."
                 required
+                className="text-base sm:text-sm"
               />
             </div>
 
@@ -784,6 +954,7 @@ export function TabAnnouncements({ onSummaryChange }: TabAnnouncementsProps = {}
                 }
                 placeholder="Enter English announcement message..."
                 required
+                className="text-base sm:text-sm"
               />
             </div>
 
@@ -798,6 +969,7 @@ export function TabAnnouncements({ onSummaryChange }: TabAnnouncementsProps = {}
                   }
                   placeholder="VD: Mở Tính Toán, Mở Cẩm Nang..."
                   required
+                  className="min-h-[44px] sm:min-h-[40px] text-base sm:text-sm"
                 />
               </div>
               <div className="space-y-1.5">
@@ -810,6 +982,7 @@ export function TabAnnouncements({ onSummaryChange }: TabAnnouncementsProps = {}
                   }
                   placeholder="e.g. Open Calculators, Open Guides..."
                   required
+                  className="min-h-[44px] sm:min-h-[40px] text-base sm:text-sm"
                 />
               </div>
             </div>
@@ -826,6 +999,7 @@ export function TabAnnouncements({ onSummaryChange }: TabAnnouncementsProps = {}
                   onChange={(e) =>
                     setForm((prev) => ({ ...prev, startsAt: e.target.value }))
                   }
+                  className="min-h-[44px] sm:min-h-[40px]"
                 />
               </div>
               <div className="space-y-1.5">
@@ -839,22 +1013,24 @@ export function TabAnnouncements({ onSummaryChange }: TabAnnouncementsProps = {}
                   onChange={(e) =>
                     setForm((prev) => ({ ...prev, endsAt: e.target.value }))
                   }
+                  className="min-h-[44px] sm:min-h-[40px]"
                 />
               </div>
             </div>
 
-            <div className="flex items-center justify-between rounded-lg border border-slate-800 p-3">
+            <div className="flex items-center justify-between rounded-xl border border-border bg-muted/35 p-3">
               <div>
-                <div className="text-sm font-semibold">
+                <div className="text-sm font-semibold text-foreground">
                   Kích hoạt phát sóng ngay
                 </div>
-                <div className="text-xs text-slate-400">
+                <div className="text-xs text-muted-foreground">
                   Khi bật, thông báo sẽ xuất hiện trên thanh chạy ngang ngoài
                   trang chủ.
                 </div>
               </div>
               <Switch
                 checked={form.isActive}
+                className={form.isActive ? "!bg-emerald-500" : ""}
                 onCheckedChange={(checked) =>
                   setForm((prev) => ({ ...prev, isActive: checked }))
                 }
@@ -862,11 +1038,12 @@ export function TabAnnouncements({ onSummaryChange }: TabAnnouncementsProps = {}
               />
             </div>
 
-            <DialogFooter>
+            <DialogFooter className="gap-2">
               <Button
                 type="button"
-                variant="ghost"
+                variant="outline"
                 onClick={() => setDialogOpen(false)}
+                className="min-h-[44px] sm:min-h-[40px]"
               >
                 Hủy
               </Button>
@@ -874,6 +1051,7 @@ export function TabAnnouncements({ onSummaryChange }: TabAnnouncementsProps = {}
                 type="submit"
                 loading={saving}
                 loadingText="Đang lưu..."
+                className="min-h-[44px] sm:min-h-[40px] bg-amber-500 hover:bg-amber-600 text-zinc-950 font-bold"
               >
                 Lưu thông báo
               </Button>
@@ -887,16 +1065,22 @@ export function TabAnnouncements({ onSummaryChange }: TabAnnouncementsProps = {}
         open={Boolean(deletingItem)}
         onOpenChange={() => setDeletingItem(null)}
       >
-        <DialogContent>
+        <DialogContent className="bg-card border-border text-foreground">
           <DialogHeader>
-            <DialogTitle>Xác nhận xóa thông báo</DialogTitle>
-            <DialogDescription>
+            <DialogTitle className="font-heading text-foreground">
+              Xác nhận xóa thông báo
+            </DialogTitle>
+            <DialogDescription className="text-xs text-muted-foreground">
               Bạn có chắc chắn muốn xóa thông báo{" "}
               <strong>{deletingItem?.badge.vi}</strong> khỏi hệ thống?
             </DialogDescription>
           </DialogHeader>
-          <DialogFooter>
-            <Button variant="ghost" onClick={() => setDeletingItem(null)}>
+          <DialogFooter className="gap-2">
+            <Button
+              variant="outline"
+              onClick={() => setDeletingItem(null)}
+              className="min-h-[44px] sm:min-h-[40px]"
+            >
               Hủy
             </Button>
             <Button
@@ -904,6 +1088,7 @@ export function TabAnnouncements({ onSummaryChange }: TabAnnouncementsProps = {}
               loading={saving}
               loadingText="Đang xóa..."
               onClick={() => void handleConfirmDelete()}
+              className="min-h-[44px] sm:min-h-[40px] font-bold"
             >
               Xác nhận xóa
             </Button>
@@ -913,22 +1098,29 @@ export function TabAnnouncements({ onSummaryChange }: TabAnnouncementsProps = {}
 
       {/* Reset Defaults Confirmation Dialog */}
       <Dialog open={resetConfirmOpen} onOpenChange={setResetConfirmOpen}>
-        <DialogContent>
+        <DialogContent className="bg-card border-border text-foreground">
           <DialogHeader>
-            <DialogTitle>Khôi phục thông báo mặc định?</DialogTitle>
-            <DialogDescription>
+            <DialogTitle className="font-heading text-foreground">
+              Khôi phục thông báo mặc định?
+            </DialogTitle>
+            <DialogDescription className="text-xs text-muted-foreground">
               Thao tác này sẽ khôi phục lại 2 thông báo gốc (Tính Toán &amp; Cẩm
               Nang) của hệ thống.
             </DialogDescription>
           </DialogHeader>
-          <DialogFooter>
-            <Button variant="ghost" onClick={() => setResetConfirmOpen(false)}>
+          <DialogFooter className="gap-2">
+            <Button
+              variant="outline"
+              onClick={() => setResetConfirmOpen(false)}
+              className="min-h-[44px] sm:min-h-[40px]"
+            >
               Hủy
             </Button>
             <Button
               loading={saving}
               loadingText="Đang khôi phục..."
               onClick={() => void handleConfirmReset()}
+              className="min-h-[44px] sm:min-h-[40px] bg-amber-500 hover:bg-amber-600 text-zinc-950 font-bold"
             >
               Xác nhận khôi phục
             </Button>
