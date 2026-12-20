@@ -83,7 +83,7 @@ export function GuidesHubMobileDrawer({
           onClick={() => setIsOpen(false)}
         >
           <div
-            className="w-full max-h-[80vh] overflow-y-auto rounded-t-3xl border-t border-border/80 bg-background/95 p-4 sm:p-6 space-y-4 shadow-2xl backdrop-blur-md"
+            className="w-full max-h-[80dvh] overflow-y-auto overscroll-y-contain rounded-t-3xl border-t border-border/80 bg-background/95 p-4 sm:p-6 space-y-4 shadow-2xl backdrop-blur-md"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between pb-2 border-b border-border/60">

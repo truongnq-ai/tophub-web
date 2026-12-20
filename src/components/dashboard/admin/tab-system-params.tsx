@@ -725,9 +725,9 @@ export function TabSystemParams({
 
       {/* Create / Edit Param Dialog */}
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
-        <DialogContent className="bg-card border-border text-foreground sm:max-w-md">
-          <DialogHeader>
-            <DialogTitle className="text-foreground font-heading">
+        <DialogContent className="w-[calc(100vw-24px)] max-h-[92dvh] overflow-y-auto overscroll-y-contain bg-card border-border text-foreground sm:max-w-md">
+          <DialogHeader className="text-left">
+            <DialogTitle className="pr-8 text-foreground font-heading">
               {editingItem
                 ? "Cập Nhật Tham Số Hệ Thống"
                 : "Thêm Tham Số Hệ Thống Mới"}
@@ -762,7 +762,7 @@ export function TabSystemParams({
                   onChange={(e) => setFormGroup(e.target.value.toUpperCase())}
                   placeholder="VD: PAYMENT_SYNC"
                   required
-                  className="min-h-[44px] sm:min-h-[40px] bg-background border-border font-mono text-sm sm:text-xs"
+                  className="min-h-[44px] sm:min-h-[40px] bg-background border-border font-mono text-base sm:text-xs"
                 />
               </div>
 
@@ -777,7 +777,7 @@ export function TabSystemParams({
                   onChange={(e) =>
                     setFormStatus(e.target.value as "ACTIVE" | "INACTIVE")
                   }
-                  className="w-full min-h-[44px] sm:min-h-[40px] rounded-md border border-border bg-background px-3 text-sm sm:text-xs text-foreground disabled:opacity-60"
+                  className="w-full min-h-[44px] sm:min-h-[40px] rounded-md border border-border bg-background px-3 text-base sm:text-xs text-foreground disabled:opacity-60"
                 >
                   <option value="ACTIVE">ACTIVE</option>
                   <option value="INACTIVE">INACTIVE</option>
@@ -796,7 +796,7 @@ export function TabSystemParams({
                 onChange={(e) => setFormCode(e.target.value.toUpperCase())}
                 placeholder="VD: STORE_POINT_TO_VND_RATE"
                 required
-                className="min-h-[44px] sm:min-h-[40px] bg-background border-border font-mono text-sm sm:text-xs"
+                className="min-h-[44px] sm:min-h-[40px] bg-background border-border font-mono text-base sm:text-xs"
               />
             </div>
 
@@ -810,7 +810,7 @@ export function TabSystemParams({
                 onChange={(e) => setFormValue(e.target.value)}
                 placeholder="VD: 250"
                 required
-                className="min-h-[44px] sm:min-h-[40px] bg-background border-border font-mono text-sm sm:text-xs"
+                className="min-h-[44px] sm:min-h-[40px] bg-background border-border font-mono text-base sm:text-xs"
               />
             </div>
 
@@ -823,7 +823,7 @@ export function TabSystemParams({
                 value={formDescription}
                 onChange={(e) => setFormDescription(e.target.value)}
                 placeholder="Mô tả ý nghĩa và đơn vị của tham số..."
-                className="min-h-[44px] sm:min-h-[40px] bg-background border-border text-sm sm:text-xs"
+                className="min-h-[44px] sm:min-h-[40px] bg-background border-border text-base sm:text-xs"
               />
             </div>
 
@@ -856,9 +856,9 @@ export function TabSystemParams({
           if (!open) setPendingCoreToggle(null);
         }}
       >
-        <DialogContent className="bg-card border-border text-foreground sm:max-w-md">
-          <DialogHeader>
-            <DialogTitle className="text-foreground font-heading">
+        <DialogContent className="w-[calc(100vw-24px)] max-h-[92dvh] overflow-y-auto overscroll-y-contain bg-card border-border text-foreground sm:max-w-md">
+          <DialogHeader className="text-left">
+            <DialogTitle className="pr-8 text-foreground font-heading">
               Xác nhận đổi chế độ vận hành
             </DialogTitle>
             <DialogDescription className="text-muted-foreground text-xs leading-relaxed">
@@ -902,9 +902,9 @@ export function TabSystemParams({
           if (!open) setDeletingItem(null);
         }}
       >
-        <DialogContent className="bg-card border-border text-foreground sm:max-w-sm">
-          <DialogHeader>
-            <DialogTitle className="text-foreground font-heading">
+        <DialogContent className="w-[calc(100vw-24px)] max-h-[92dvh] overflow-y-auto overscroll-y-contain bg-card border-border text-foreground sm:max-w-sm">
+          <DialogHeader className="text-left">
+            <DialogTitle className="pr-8 text-foreground font-heading">
               Xác nhận xóa tham số
             </DialogTitle>
             <DialogDescription className="text-muted-foreground text-xs">

@@ -545,11 +545,11 @@ export function TabGiftcodes({ refreshSignal }: TabGiftcodesProps = {}) {
 
       {/* Dialog Add New Giftcode */}
       <Dialog open={isAddOpen} onOpenChange={setIsAddOpen}>
-        <DialogContent className="w-[calc(100vw-24px)] sm:max-w-md bg-card text-card-foreground border-border/60 p-4 sm:p-6 rounded-2xl">
+        <DialogContent className="w-[calc(100vw-24px)] sm:max-w-md max-h-[92dvh] overflow-y-auto overscroll-y-contain bg-card text-card-foreground border-border/60 p-4 sm:p-6 rounded-2xl">
           <form onSubmit={handleAddSubmit}>
-            <DialogHeader>
-              <DialogTitle className="flex items-center gap-2 text-base font-bold font-heading">
-                <Sparkles className="h-4 w-4 text-primary" />
+            <DialogHeader className="text-left">
+              <DialogTitle className="pr-8 flex items-center gap-2 text-base font-bold font-heading">
+                <Sparkles className="h-4 w-4 text-primary shrink-0" />
                 <span>Thêm Mã Giftcode Mới</span>
               </DialogTitle>
               <DialogDescription className="text-xs text-muted-foreground font-sans">
@@ -617,7 +617,7 @@ export function TabGiftcodes({ refreshSignal }: TabGiftcodesProps = {}) {
                     key={preset.label}
                     type="button"
                     onClick={() => handleSetPresetExpiry(preset.arg)}
-                    className="min-h-[36px] sm:min-h-[30px] px-2.5 py-1 rounded-md bg-muted/60 hover:bg-muted text-xs text-muted-foreground hover:text-foreground font-mono transition-colors cursor-pointer"
+                    className="min-h-[44px] sm:min-h-[30px] px-2.5 py-1 rounded-md bg-muted/60 hover:bg-muted text-xs text-muted-foreground hover:text-foreground font-sans transition-colors cursor-pointer"
                   >
                     {preset.label}
                   </button>
@@ -646,7 +646,7 @@ export function TabGiftcodes({ refreshSignal }: TabGiftcodesProps = {}) {
                       key={tag}
                       type="button"
                       onClick={() => setNewRewards(tag)}
-                      className="min-h-[36px] sm:min-h-[30px] px-2.5 py-1 rounded-md bg-muted/60 hover:bg-muted text-xs text-muted-foreground hover:text-foreground font-sans transition-colors cursor-pointer"
+                      className="min-h-[44px] sm:min-h-[30px] px-2.5 py-1 rounded-md bg-muted/60 hover:bg-muted text-xs text-muted-foreground hover:text-foreground font-sans transition-colors cursor-pointer"
                     >
                       {tag}
                     </button>
@@ -710,10 +710,10 @@ export function TabGiftcodes({ refreshSignal }: TabGiftcodesProps = {}) {
           }
         }}
       >
-        <DialogContent className="w-[calc(100vw-24px)] sm:max-w-xl bg-card text-card-foreground border-border/60 max-h-[88vh] flex flex-col p-4 sm:p-6 rounded-2xl">
-          <DialogHeader>
-            <DialogTitle className="flex items-center gap-2 text-base font-bold font-heading flex-wrap">
-              <Users className="h-4 w-4 text-primary" />
+        <DialogContent className="w-[calc(100vw-24px)] sm:max-w-xl bg-card text-card-foreground border-border/60 max-h-[92dvh] flex flex-col gap-0 overflow-hidden p-0 rounded-2xl">
+          <DialogHeader className="p-4 pb-3 sm:p-6 sm:pb-3 border-b border-border/50 shrink-0 text-left">
+            <DialogTitle className="pr-8 flex items-center gap-2 text-base font-bold font-heading flex-wrap">
+              <Users className="h-4 w-4 text-primary shrink-0" />
               <span>Danh Sách Người Nhận Mã:</span>
               <Badge variant="outline" className="font-mono text-primary font-bold text-xs">
                 {selectedCodeForReceivers?.code}
@@ -728,82 +728,90 @@ export function TabGiftcodes({ refreshSignal }: TabGiftcodesProps = {}) {
             </DialogDescription>
           </DialogHeader>
 
-          {/* Search & Filter inside receivers */}
-          <div className="flex flex-col sm:flex-row sm:items-center gap-2 my-2">
-            <div className="relative flex-1">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-              <Input
-                type="text"
-                placeholder="Lọc theo UID, nickname, máy chủ..."
-                value={receiverSearch}
-                onChange={(e) => {
-                  setReceiverSearch(e.target.value);
-                  setReceiverPage(1);
-                }}
-                className="min-h-[44px] sm:min-h-[38px] text-base sm:text-xs pl-9 bg-background border-border/60"
-              />
-            </div>
-
-            <div className="inline-flex rounded-xl border border-border/60 p-1 bg-muted/40 text-xs shrink-0">
-              {(
-                [
-                  { id: "ALL", label: "Tất cả", active: "bg-primary text-primary-foreground" },
-                  { id: "SUCCESS", label: "Thành công", active: "bg-emerald-600 text-white" },
-                  { id: "FAILED", label: "Lỗi", active: "bg-rose-600 text-white" },
-                ] as const
-              ).map((tab) => (
-                <button
-                  key={tab.id}
-                  type="button"
-                  onClick={() => {
-                    setReceiverStatusFilter(tab.id);
+          {/* Unified Mobile Scrollable Body / Desktop Split Scroll */}
+          <div
+            data-testid="giftcode-receivers-scroll-body"
+            className="flex-1 min-h-0 overflow-y-auto overscroll-y-contain px-4 py-3 space-y-3 sm:px-6 sm:flex sm:flex-col sm:overflow-hidden"
+          >
+            {/* Search & Filter inside receivers */}
+            <div className="sm:shrink-0 flex flex-col sm:flex-row sm:items-center gap-2">
+              <div className="relative flex-1">
+                <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                <Input
+                  type="text"
+                  placeholder="Lọc theo UID, nickname, máy chủ..."
+                  value={receiverSearch}
+                  onChange={(e) => {
+                    setReceiverSearch(e.target.value);
                     setReceiverPage(1);
                   }}
-                  className={`min-h-[40px] sm:min-h-[30px] px-2.5 py-1 rounded-lg font-semibold transition-all cursor-pointer ${
-                    receiverStatusFilter === tab.id
-                      ? `${tab.active} shadow-xs`
-                      : "text-muted-foreground hover:text-foreground"
-                  }`}
-                >
-                  {tab.label}
-                </button>
-              ))}
-            </div>
-          </div>
+                  className="min-h-[44px] sm:min-h-[38px] text-base sm:text-xs pl-9 bg-background border-border/60"
+                />
+              </div>
 
-          {receiversError ? (
-            <div className="py-8 px-4 text-center space-y-3 rounded-xl border border-rose-500/30 bg-rose-500/10">
-              <AlertTriangle className="h-7 w-7 mx-auto text-rose-600 dark:text-rose-400" />
-              <p className="text-xs font-semibold text-rose-700 dark:text-rose-300">
-                {receiversError}
-              </p>
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => {
-                  if (selectedCodeForReceivers) {
-                    void fetchReceiversForCode(
-                      selectedCodeForReceivers.code,
-                      receiverPage,
-                      receiverPageSize,
-                      debouncedReceiverSearch,
-                      receiverStatusFilter
-                    );
-                  }
-                }}
-                className="min-h-[44px] sm:min-h-[36px] text-xs font-bold gap-1.5 cursor-pointer"
-              >
-                <RotateCcw className="h-3.5 w-3.5" />
-                <span>Thử lại</span>
-              </Button>
+              <div className="inline-flex rounded-xl border-0 sm:border sm:border-border/60 p-1 bg-muted/40 text-xs shrink-0 gap-1">
+                {(
+                  [
+                    { id: "ALL", label: "Tất cả", active: "bg-primary text-primary-foreground" },
+                    { id: "SUCCESS", label: "Thành công", active: "bg-emerald-600 text-white" },
+                    { id: "FAILED", label: "Lỗi", active: "bg-rose-600 text-white" },
+                  ] as const
+                ).map((tab) => (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => {
+                      setReceiverStatusFilter(tab.id);
+                      setReceiverPage(1);
+                    }}
+                    className={`min-h-[44px] sm:min-h-[30px] px-2.5 py-1 rounded-lg font-semibold transition-all cursor-pointer ${
+                      receiverStatusFilter === tab.id
+                        ? `${tab.active} shadow-xs`
+                        : "text-muted-foreground hover:text-foreground"
+                    }`}
+                  >
+                    {tab.label}
+                  </button>
+                ))}
+              </div>
             </div>
-          ) : (
-            <TableContainer
-              isOverlayLoading={receiversLoading && paginatedReceivers.length > 0}
-              overlayLabel="Đang tải danh sách người nhận..."
-              className="flex-1 rounded-xl border-border/50"
-            >
-              <div className="overflow-y-auto max-h-[380px]">
+
+            {receiversError ? (
+              <div className="py-8 px-4 text-center space-y-3 rounded-xl border-0 sm:border sm:border-rose-500/30 bg-rose-500/10">
+                <AlertTriangle className="h-7 w-7 mx-auto text-rose-600 dark:text-rose-400" />
+                <p className="text-xs font-semibold text-rose-700 dark:text-rose-300">
+                  {receiversError}
+                </p>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => {
+                    if (selectedCodeForReceivers) {
+                      void fetchReceiversForCode(
+                        selectedCodeForReceivers.code,
+                        receiverPage,
+                        receiverPageSize,
+                        debouncedReceiverSearch,
+                        receiverStatusFilter
+                      );
+                    }
+                  }}
+                  className="min-h-[44px] sm:min-h-[36px] text-xs font-bold gap-1.5 cursor-pointer"
+                >
+                  <RotateCcw className="h-3.5 w-3.5" />
+                  <span>Thử lại</span>
+                </Button>
+              </div>
+            ) : (
+              <TableContainer
+                isOverlayLoading={receiversLoading && paginatedReceivers.length > 0}
+                overlayLabel="Đang tải danh sách người nhận..."
+                className="border-0 sm:border sm:border-border/50 rounded-xl sm:flex-1 sm:min-h-0 sm:flex sm:flex-col"
+              >
+                <div
+                  data-testid="giftcode-receivers-list-scroll"
+                  className="sm:flex-1 sm:min-h-0 sm:overflow-y-auto sm:overscroll-y-contain"
+                >
                 {isMobile ? (
                   <div className="divide-y divide-border/50">
                     {receiversLoading && paginatedReceivers.length === 0 ? (
@@ -929,33 +937,36 @@ export function TabGiftcodes({ refreshSignal }: TabGiftcodesProps = {}) {
                     </tbody>
                   </table>
                 )}
-              </div>
-            </TableContainer>
-          )}
+                </div>
+              </TableContainer>
+            )}
+          </div>
 
-          <AdminPagination
-            currentPage={receiverPage}
-            totalPages={receiverTotalPages}
-            totalItems={effectiveReceiverTotal}
-            pageSize={receiverPageSize}
-            onPageChange={setReceiverPage}
-            onPageSizeChange={(size) => {
-              setReceiverPageSize(size);
-              setReceiverPage(1);
-            }}
-            className="px-0 py-2 border-t-0"
-          />
+          <div className="shrink-0 border-t border-border/40 bg-card px-4 py-2.5 sm:px-6 sm:py-3 space-y-2">
+            <AdminPagination
+              currentPage={receiverPage}
+              totalPages={receiverTotalPages}
+              totalItems={effectiveReceiverTotal}
+              pageSize={receiverPageSize}
+              onPageChange={setReceiverPage}
+              onPageSizeChange={(size) => {
+                setReceiverPageSize(size);
+                setReceiverPage(1);
+              }}
+              className="px-0 py-0 border-t-0"
+            />
 
-          <DialogFooter className="mt-2">
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => setSelectedCodeForReceivers(null)}
-              className="text-xs border-border/60 min-h-[44px] sm:min-h-[36px] cursor-pointer"
-            >
-              Đóng
-            </Button>
-          </DialogFooter>
+            <DialogFooter className="mt-0">
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setSelectedCodeForReceivers(null)}
+                className="text-xs border-border/60 min-h-[44px] sm:min-h-[36px] cursor-pointer"
+              >
+                Đóng
+              </Button>
+            </DialogFooter>
+          </div>
         </DialogContent>
       </Dialog>
 

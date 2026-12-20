@@ -901,9 +901,9 @@ export function TabProxies({
 
       {/* Dialog Thêm Proxy */}
       <Dialog open={addOpen} onOpenChange={setAddOpen}>
-        <DialogContent className="bg-card border-border text-foreground sm:max-w-lg">
-          <DialogHeader>
-            <DialogTitle className="text-foreground font-heading">
+        <DialogContent className="w-[calc(100vw-24px)] max-h-[92dvh] overflow-y-auto overscroll-y-contain bg-card border-border text-foreground sm:max-w-lg">
+          <DialogHeader className="text-left">
+            <DialogTitle className="pr-8 text-foreground font-heading">
               Thêm proxy
             </DialogTitle>
             <DialogDescription className="text-muted-foreground text-xs">
@@ -924,7 +924,7 @@ export function TabProxies({
                 required
                 autoComplete="off"
                 spellCheck={false}
-                className="bg-background border-border font-mono text-sm sm:text-xs"
+                className="bg-background border-border font-mono text-base sm:text-xs"
               />
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -979,7 +979,7 @@ export function TabProxies({
                     setExpiryInput(buildPresetExpiryInput(d));
                     setExpiryError(null);
                   }}
-                  className="min-h-[36px] px-2.5 text-xs cursor-pointer"
+                  className="min-h-[44px] sm:min-h-[36px] px-2.5 text-xs cursor-pointer"
                 >
                   +{d} ngày
                 </Button>
@@ -1034,9 +1034,9 @@ export function TabProxies({
           if (!o) setEditingExpiryProxy(null);
         }}
       >
-        <DialogContent className="bg-card border-border text-foreground sm:max-w-md">
-          <DialogHeader>
-            <DialogTitle className="text-foreground font-heading">
+        <DialogContent className="w-[calc(100vw-24px)] max-h-[92dvh] overflow-y-auto overscroll-y-contain bg-card border-border text-foreground sm:max-w-md">
+          <DialogHeader className="text-left">
+            <DialogTitle className="pr-8 text-foreground font-heading">
               Cập nhật ngày hết hạn
             </DialogTitle>
             <DialogDescription className="text-muted-foreground text-xs">
@@ -1086,7 +1086,7 @@ export function TabProxies({
                     setEditExpiryInput(buildPresetExpiryInput(d));
                     setEditExpiryError(null);
                   }}
-                  className="min-h-[36px] px-2.5 text-xs cursor-pointer"
+                  className="min-h-[44px] sm:min-h-[36px] px-2.5 text-xs cursor-pointer"
                 >
                   +{d} ngày
                 </Button>
@@ -1141,9 +1141,9 @@ export function TabProxies({
           if (!o) setDeleting(null);
         }}
       >
-        <DialogContent className="bg-card border-border text-foreground sm:max-w-sm">
-          <DialogHeader>
-            <DialogTitle className="text-foreground font-heading">
+        <DialogContent className="w-[calc(100vw-24px)] max-h-[92dvh] overflow-y-auto overscroll-y-contain bg-card border-border text-foreground sm:max-w-sm">
+          <DialogHeader className="text-left">
+            <DialogTitle className="pr-8 text-foreground font-heading">
               Xác nhận xoá proxy
             </DialogTitle>
             <DialogDescription className="text-muted-foreground text-xs">
@@ -1183,9 +1183,9 @@ export function TabProxies({
           if (!o) setReplayPreview(null);
         }}
       >
-        <DialogContent className="bg-card border-border text-foreground sm:max-w-md">
-          <DialogHeader>
-            <DialogTitle className="text-foreground font-heading">
+        <DialogContent className="w-[calc(100vw-24px)] max-h-[92dvh] overflow-y-auto overscroll-y-contain bg-card border-border text-foreground sm:max-w-md">
+          <DialogHeader className="text-left">
+            <DialogTitle className="pr-8 text-foreground font-heading">
               Kích hoạt lại lượt lỗi
             </DialogTitle>
             <DialogDescription className="text-muted-foreground text-xs">

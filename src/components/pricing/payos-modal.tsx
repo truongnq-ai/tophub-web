@@ -256,7 +256,7 @@ export function PayOsModal({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-md sm:max-w-lg p-4 sm:p-6 bg-slate-950/95 border border-purple-500/30 backdrop-blur-xl shadow-[0_0_50px_rgba(124,58,237,0.25)] rounded-2xl overflow-hidden text-foreground">
+      <DialogContent className="w-[calc(100vw-24px)] max-w-md sm:max-w-lg max-h-[92dvh] overflow-y-auto overscroll-y-contain p-4 sm:p-6 bg-slate-950/95 border border-purple-500/30 backdrop-blur-xl shadow-[0_0_50px_rgba(124,58,237,0.25)] rounded-2xl text-foreground">
         <DialogHeader className="space-y-1.5">
           <DialogTitle className="text-xl font-black flex items-center gap-2">
             {step === 1 ? (

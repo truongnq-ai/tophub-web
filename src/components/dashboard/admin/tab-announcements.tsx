@@ -800,9 +800,9 @@ export function TabAnnouncements({
 
       {/* Create / Edit Modal Dialog */}
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
-        <DialogContent className="bg-card border-border text-foreground max-w-2xl max-h-[90vh] overflow-y-auto">
-          <DialogHeader>
-            <DialogTitle className="font-heading text-foreground">
+        <DialogContent className="w-[calc(100vw-24px)] bg-card border-border text-foreground max-w-2xl max-h-[90dvh] overflow-y-auto overscroll-y-contain">
+          <DialogHeader className="text-left">
+            <DialogTitle className="pr-8 font-heading text-foreground">
               {editingItem
                 ? "Chỉnh sửa thông báo chạy ngang"
                 : "Thêm thông báo chạy ngang mới"}
@@ -825,7 +825,7 @@ export function TabAnnouncements({
                 size="sm"
                 variant="outline"
                 onClick={() => applyPreset("CALCULATOR")}
-                className="min-h-[36px] text-xs cursor-pointer"
+                className="min-h-[44px] sm:min-h-[36px] text-xs cursor-pointer"
               >
                 Mẫu Tính Toán (Máy tính nhảy số)
               </Button>
@@ -834,7 +834,7 @@ export function TabAnnouncements({
                 size="sm"
                 variant="outline"
                 onClick={() => applyPreset("GUIDE")}
-                className="min-h-[36px] text-xs cursor-pointer"
+                className="min-h-[44px] sm:min-h-[36px] text-xs cursor-pointer"
               >
                 Mẫu Cẩm Nang / Guild (Sách mở)
               </Button>
@@ -843,7 +843,7 @@ export function TabAnnouncements({
                 size="sm"
                 variant="outline"
                 onClick={() => applyPreset("GIFTCODE")}
-                className="min-h-[36px] text-xs cursor-pointer"
+                className="min-h-[44px] sm:min-h-[36px] text-xs cursor-pointer"
               >
                 Mẫu Giftcode (Rương quà)
               </Button>
@@ -999,7 +999,7 @@ export function TabAnnouncements({
                   onChange={(e) =>
                     setForm((prev) => ({ ...prev, startsAt: e.target.value }))
                   }
-                  className="min-h-[44px] sm:min-h-[40px]"
+                  className="min-h-[44px] sm:min-h-[40px] text-base sm:text-sm"
                 />
               </div>
               <div className="space-y-1.5">
@@ -1013,7 +1013,7 @@ export function TabAnnouncements({
                   onChange={(e) =>
                     setForm((prev) => ({ ...prev, endsAt: e.target.value }))
                   }
-                  className="min-h-[44px] sm:min-h-[40px]"
+                  className="min-h-[44px] sm:min-h-[40px] text-base sm:text-sm"
                 />
               </div>
             </div>
@@ -1065,9 +1065,9 @@ export function TabAnnouncements({
         open={Boolean(deletingItem)}
         onOpenChange={() => setDeletingItem(null)}
       >
-        <DialogContent className="bg-card border-border text-foreground">
-          <DialogHeader>
-            <DialogTitle className="font-heading text-foreground">
+        <DialogContent className="w-[calc(100vw-24px)] max-h-[90dvh] overflow-y-auto overscroll-y-contain bg-card border-border text-foreground">
+          <DialogHeader className="text-left">
+            <DialogTitle className="pr-8 font-heading text-foreground">
               Xác nhận xóa thông báo
             </DialogTitle>
             <DialogDescription className="text-xs text-muted-foreground">
@@ -1098,9 +1098,9 @@ export function TabAnnouncements({
 
       {/* Reset Defaults Confirmation Dialog */}
       <Dialog open={resetConfirmOpen} onOpenChange={setResetConfirmOpen}>
-        <DialogContent className="bg-card border-border text-foreground">
-          <DialogHeader>
-            <DialogTitle className="font-heading text-foreground">
+        <DialogContent className="w-[calc(100vw-24px)] max-h-[90dvh] overflow-y-auto overscroll-y-contain bg-card border-border text-foreground">
+          <DialogHeader className="text-left">
+            <DialogTitle className="pr-8 font-heading text-foreground">
               Khôi phục thông báo mặc định?
             </DialogTitle>
             <DialogDescription className="text-xs text-muted-foreground">

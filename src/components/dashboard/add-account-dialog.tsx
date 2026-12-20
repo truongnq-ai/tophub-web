@@ -88,11 +88,11 @@ export function AddAccountDialog({ labels }: AddAccountDialogProps) {
           <span>{labels.addAccountBtn}</span>
         </Button>
       </DialogTrigger>
-      <DialogContent className="max-w-md bg-slate-950/95 border border-purple-500/30 backdrop-blur-xl shadow-[0_0_50px_rgba(124,58,237,0.2)] rounded-2xl">
-        <DialogHeader className="space-y-1.5">
-          <DialogTitle className="text-lg sm:text-xl font-black flex items-center gap-2 text-foreground">
-            <Gamepad2 className="h-5 w-5 text-purple-400" />
-            {labels.addModalTitle}
+      <DialogContent className="w-[calc(100vw-24px)] max-w-md max-h-[90dvh] overflow-y-auto overscroll-y-contain bg-slate-950/95 border border-purple-500/30 backdrop-blur-xl shadow-[0_0_50px_rgba(124,58,237,0.2)] rounded-2xl p-4 sm:p-6">
+        <DialogHeader className="space-y-1.5 text-left">
+          <DialogTitle className="pr-8 text-lg sm:text-xl font-black flex items-center gap-2 text-foreground">
+            <Gamepad2 className="h-5 w-5 text-purple-400 shrink-0" />
+            <span>{labels.addModalTitle}</span>
           </DialogTitle>
           <DialogDescription className="text-xs sm:text-sm text-slate-400">
             {labels.addModalDesc}
@@ -120,11 +120,11 @@ export function AddAccountDialog({ labels }: AddAccountDialogProps) {
                 placeholder={labels.uidPlaceholder}
                 value={uid}
                 onChange={handleInputChange}
-                className="font-mono text-sm tracking-wider placeholder:font-sans placeholder:tracking-normal placeholder:font-normal min-h-[44px] rounded-xl bg-slate-900/60 border-white/10 focus:border-purple-500 focus:ring-purple-500/30"
+                className="font-mono text-base sm:text-sm tracking-wider placeholder:font-sans placeholder:tracking-normal placeholder:font-normal min-h-[44px] rounded-xl bg-slate-900/60 border-white/10 focus:border-purple-500 focus:ring-purple-500/30"
                 disabled={loading}
                 autoFocus
               />
-              <p className="text-[11px] text-muted-foreground">
+              <p className="text-xs text-muted-foreground leading-relaxed">
                 Mở game Top Heroes → Chạm Avatar góc trên bên trái → Sao chép dãy số UID.
               </p>
             </div>
