@@ -363,7 +363,11 @@ describe("Phase 3 — Admin Operation Modals PA2 & Mobile Scroll", () => {
 
     mockAdminOps.getAdminProxiesAction.mockResolvedValue({
       success: true,
-      data: { items: [], pool: { total: 0, healthy: 0, unhealthy: 0, cooldown: 0 } },
+      data: {
+        items: [],
+        settings: { allow_direct_fallback: false, min_interval_ms: 8000 },
+        pool: { total: 0, healthy: 0, cooling: 0, disabled: 0, expired: 0 },
+      },
     });
     const { unmount: u2 } = render(<TabProxies />);
     fireEvent.click(await screen.findByRole("button", { name: /Thêm proxy/i }));

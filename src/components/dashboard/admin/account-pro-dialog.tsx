@@ -351,9 +351,9 @@ export function AccountProDialog({
   return (
     <>
       <Dialog open={open} onOpenChange={onOpenChange}>
-        <DialogContent className="max-w-xl max-h-[90dvh] overflow-y-auto bg-card border-border/80 text-card-foreground p-4 sm:p-6">
+        <DialogContent className="w-[calc(100vw-24px)] max-w-xl max-h-[90dvh] overflow-y-auto overscroll-y-contain bg-card border-border/80 text-card-foreground p-4 sm:p-6">
           <DialogHeader className="space-y-1.5 text-left">
-            <DialogTitle className="flex items-center gap-2 text-lg sm:text-xl font-heading font-bold text-foreground">
+            <DialogTitle className="pr-8 flex items-center gap-2 text-lg sm:text-xl font-heading font-bold text-foreground">
               <BadgeCheck className="h-5 w-5 text-purple-600 dark:text-purple-400 shrink-0" />
               <span>
                 {isSingleMode ? "Quản Lý Gói PRO Tài Khoản" : "Cấp / Gia Hạn Gói PRO"}
@@ -474,7 +474,7 @@ export function AccountProDialog({
                   <button
                     type="button"
                     onClick={() => setDurationMode("PRESET")}
-                    className={`min-h-[36px] rounded-lg px-2.5 text-xs font-semibold cursor-pointer transition-colors ${
+                    className={`min-h-[44px] sm:min-h-[36px] rounded-lg px-2.5 text-xs font-semibold cursor-pointer transition-colors ${
                       durationMode === "PRESET"
                         ? "bg-purple-500/15 text-purple-700 dark:text-purple-300 border border-purple-500/35"
                         : "bg-muted/50 text-muted-foreground hover:text-foreground"
@@ -485,7 +485,7 @@ export function AccountProDialog({
                   <button
                     type="button"
                     onClick={() => setDurationMode("CUSTOM_DATE")}
-                    className={`min-h-[36px] rounded-lg px-2.5 text-xs font-semibold cursor-pointer transition-colors ${
+                    className={`min-h-[44px] sm:min-h-[36px] rounded-lg px-2.5 text-xs font-semibold cursor-pointer transition-colors ${
                       durationMode === "CUSTOM_DATE"
                         ? "bg-purple-500/15 text-purple-700 dark:text-purple-300 border border-purple-500/35"
                         : "bg-muted/50 text-muted-foreground hover:text-foreground"
@@ -595,7 +595,7 @@ export function AccountProDialog({
 
             {/* Bot Activation Toggles */}
             <div className="rounded-xl bg-muted/40 p-3 space-y-2.5">
-              <label className="flex items-start gap-2.5 cursor-pointer min-h-[28px]">
+              <label className="flex items-start gap-2.5 cursor-pointer min-h-[44px] sm:min-h-[28px] py-1 sm:py-0">
                 <Checkbox
                   checked={activateBot}
                   onCheckedChange={(v) => setActivateBot(v === true)}
@@ -607,14 +607,14 @@ export function AccountProDialog({
                 </span>
               </label>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                <label className="flex items-center gap-2 cursor-pointer min-h-[28px]">
+                <label className="flex items-center gap-2 cursor-pointer min-h-[44px] sm:min-h-[28px]">
                   <Checkbox
                     checked={enableAutoRedeem}
                     onCheckedChange={(v) => setEnableAutoRedeem(v === true)}
                   />
                   <span className="text-xs text-muted-foreground">Bật sẵn Săn code</span>
                 </label>
-                <label className="flex items-center gap-2 cursor-pointer min-h-[28px]">
+                <label className="flex items-center gap-2 cursor-pointer min-h-[44px] sm:min-h-[28px]">
                   <Checkbox
                     checked={enableAutoCheckin}
                     onCheckedChange={(v) => setEnableAutoCheckin(v === true)}
@@ -744,7 +744,7 @@ export function AccountProDialog({
 
       {/* Secondary Destructive Confirmation Dialog for Revoke */}
       <AlertDialog open={revokeOpen} onOpenChange={setRevokeOpen}>
-        <AlertDialogContent className="bg-card border-border text-card-foreground">
+        <AlertDialogContent className="w-[calc(100vw-24px)] max-h-[90dvh] overflow-y-auto overscroll-y-contain bg-card border-border text-card-foreground p-4 sm:p-6">
           <AlertDialogHeader>
             <AlertDialogTitle className="flex items-center gap-2 text-foreground font-heading">
               <Ban className="h-5 w-5 text-rose-600 dark:text-rose-400" />
@@ -777,7 +777,7 @@ export function AccountProDialog({
 
             {detail?.has_active_admin_grant && detail?.has_active_payment ? (
               <div className="space-y-2 text-xs">
-                <label className="flex items-start gap-2.5 rounded-xl bg-muted/45 p-3 cursor-pointer">
+                <label className="flex items-start gap-2.5 rounded-xl bg-muted/45 p-3 min-h-[44px] cursor-pointer">
                   <input
                     type="radio"
                     name="revoke-scope"
@@ -794,7 +794,7 @@ export function AccountProDialog({
                     </span>
                   </span>
                 </label>
-                <label className="flex items-start gap-2.5 rounded-xl bg-muted/45 p-3 cursor-pointer">
+                <label className="flex items-start gap-2.5 rounded-xl bg-muted/45 p-3 min-h-[44px] cursor-pointer">
                   <input
                     type="radio"
                     name="revoke-scope"

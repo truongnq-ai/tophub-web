@@ -138,10 +138,10 @@ export function EditGiftcodeDialog({
 
   return (
     <Dialog open={isOpen} onOpenChange={onOpenChange}>
-      <DialogContent className="w-[calc(100vw-24px)] sm:max-w-md bg-card text-card-foreground border-border/60 p-4 sm:p-6 rounded-2xl max-h-[92vh] overflow-y-auto">
+      <DialogContent className="w-[calc(100vw-24px)] sm:max-w-md bg-card text-card-foreground border-border/60 p-4 sm:p-6 rounded-2xl max-h-[92dvh] overflow-y-auto overscroll-y-contain">
         <form onSubmit={handleSubmit}>
-          <DialogHeader>
-            <DialogTitle className="flex items-center gap-2 text-base font-bold font-heading flex-wrap">
+          <DialogHeader className="text-left">
+            <DialogTitle className="pr-8 flex items-center gap-2 text-base font-bold font-heading flex-wrap">
               <Pencil className="h-4 w-4 text-amber-500" />
               <span>Chỉnh Sửa Giftcode:</span>
               <Badge variant="outline" className="font-mono text-primary font-bold text-xs">
@@ -244,7 +244,7 @@ export function EditGiftcodeDialog({
                     key={preset.label}
                     type="button"
                     onClick={() => handleSetPresetExpiry(preset.arg)}
-                    className="min-h-[36px] sm:min-h-[30px] px-2.5 py-1 rounded-md bg-muted/60 hover:bg-muted text-xs text-muted-foreground hover:text-foreground font-mono transition-colors cursor-pointer"
+                    className="min-h-[44px] sm:min-h-[30px] px-2.5 py-1 rounded-md bg-muted/60 hover:bg-muted text-xs text-muted-foreground hover:text-foreground font-sans transition-colors cursor-pointer"
                   >
                     {preset.label}
                   </button>
@@ -272,7 +272,7 @@ export function EditGiftcodeDialog({
                       key={tag}
                       type="button"
                       onClick={() => setRewards(tag)}
-                      className="min-h-[36px] sm:min-h-[30px] px-2.5 py-1 rounded-md bg-muted/60 hover:bg-muted text-xs text-muted-foreground hover:text-foreground font-sans transition-colors cursor-pointer"
+                      className="min-h-[44px] sm:min-h-[30px] px-2.5 py-1 rounded-md bg-muted/60 hover:bg-muted text-xs text-muted-foreground hover:text-foreground font-sans transition-colors cursor-pointer"
                     >
                       {tag}
                     </button>
