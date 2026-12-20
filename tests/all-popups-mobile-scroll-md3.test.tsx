@@ -208,7 +208,6 @@ describe("Phase 2 — User-Facing Popups Mobile Scroll & MD3", () => {
 
     render(
       <AddAccountDialog
-        onAccountAdded={vi.fn()}
         labels={{
           addAccountBtn: "Thêm tài khoản",
           addModalTitle: "Thêm Nhân Vật Game",
@@ -218,9 +217,7 @@ describe("Phase 2 — User-Facing Popups Mobile Scroll & MD3", () => {
           cancel: "Hủy",
           confirm: "Xác nhận",
           verifying: "Đang xác thực...",
-          successTitle: "Thành công",
-          successMsg: "Đã thêm",
-          errorGeneric: "Lỗi",
+          addSuccess: "Đã thêm",
         }}
       />
     );
