@@ -4,6 +4,7 @@ import React, { useEffect, useState } from "react";
 import {
   Users,
   Crown,
+  BadgeCheck,
   Gift,
   History,
   CalendarCheck,
@@ -28,6 +29,7 @@ import { cn } from "@/lib/utils";
 
 export type AdminTabId =
   | "accounts"
+  | "subscriptions"
   | "whale-analytics"
   | "giftcodes"
   | "redemptions"
@@ -39,6 +41,7 @@ export type AdminTabId =
 
 export interface AdminSidebarBadges {
   accountsCount?: number;
+  activeProCount?: number;
   payingWhalesCount?: number;
   activeGiftcodesCount?: number;
   redemptionsCount?: number;
@@ -94,6 +97,14 @@ export function buildAdminNavGroups(badges: AdminSidebarBadges): AdminNavGroupCo
           icon: Users,
           badgeValue: badges.accountsCount,
           badgeTone: "default",
+        },
+        {
+          id: "subscriptions",
+          label: "Gói PRO & Hội Viên",
+          shortDesc: "Cấp mới, gia hạn nối tiếp, thu hồi gói PRO (ADMIN_GRANT) và theo dõi lịch sử hội viên",
+          icon: BadgeCheck,
+          badgeValue: badges.activeProCount,
+          badgeTone: "purple",
         },
         {
           id: "whale-analytics",
@@ -426,7 +437,7 @@ export function AdminSidebar({ activeTab, onSelectTab, badges }: AdminSidebarPro
                   Điều Hướng
                 </p>
                 <p className="text-xs text-muted-foreground truncate">
-                  4 nhóm • 9 chức năng
+                  4 nhóm • 10 chức năng
                 </p>
               </div>
             )}

@@ -247,4 +247,46 @@ describe("Typed API Client", () => {
       expect.any(Object)
     );
   });
+
+  it("getPlayerStatus should disable fetch cache (no-store)", async () => {
+    const fetchMock = vi.fn().mockResolvedValueOnce({
+      ok: true,
+      text: async () => JSON.stringify({ success: true, data: { uid: "2446168238796" } }),
+    } as any);
+    global.fetch = fetchMock;
+
+    await apiClient.getPlayerStatus("2446168238796");
+    expect(fetchMock).toHaveBeenCalledWith(
+      expect.stringContaining("/api/v1/players/status?uid=2446168238796"),
+      expect.objectContaining({ cache: "no-store" })
+    );
+  });
+
+  it("retryAdminAccountTodayCheckin should POST with Bearer token", async () => {
+    const fetchMock = vi.fn().mockResolvedValueOnce({
+      ok: true,
+      text: async () =>
+        JSON.stringify({
+          success: true,
+          data: {
+            id: "chk-1",
+            game_day: "2026-12-20",
+            status: "SUCCESS",
+            api_message: "",
+            already_completed: false,
+          },
+        }),
+    } as any);
+    global.fetch = fetchMock;
+
+    const res = await apiClient.retryAdminAccountTodayCheckin("adm-tok", "acc-1");
+    expect(res.success).toBe(true);
+    expect(fetchMock).toHaveBeenCalledWith(
+      expect.stringContaining("/api/v1/admin/accounts/acc-1/checkins/retry-today"),
+      expect.objectContaining({
+        method: "POST",
+        headers: expect.objectContaining({ Authorization: "Bearer adm-tok" }),
+      })
+    );
+  });
 });

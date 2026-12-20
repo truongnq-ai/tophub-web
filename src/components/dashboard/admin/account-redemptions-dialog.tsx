@@ -270,9 +270,10 @@ export function AccountRedemptionsDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="w-[calc(100vw-24px)] max-w-2xl max-h-[90vh] flex flex-col p-4 sm:p-6 rounded-2xl bg-card border border-border/80 shadow-2xl">
-        <DialogHeader className="pb-3 border-b border-border/50">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      <DialogContent className="w-[calc(100vw-24px)] max-w-2xl max-h-[92dvh] flex flex-col gap-0 overflow-hidden p-0 rounded-2xl bg-card border border-border/80 shadow-2xl">
+        {/* Tầng 1: Compact Fixed Header */}
+        <DialogHeader className="p-4 pb-3 sm:p-6 sm:pb-3 border-b border-border/50 shrink-0 text-left">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
             <div className="flex items-center gap-3 min-w-0">
               {account && (
                 <AccountAvatar
@@ -281,19 +282,23 @@ export function AccountRedemptionsDialog({
                   size="md"
                 />
               )}
-              <div className="min-w-0">
-                <DialogTitle className="text-base sm:text-lg font-bold font-heading text-foreground flex items-center gap-2">
+              <div className="min-w-0 flex-1">
+                <DialogTitle className="pr-8 text-base sm:text-lg font-bold font-heading text-foreground flex items-center gap-2">
                   <Gift className="h-5 w-5 text-amber-500 shrink-0" />
-                  <span>Lịch Sử Nhận Giftcode</span>
+                  <span className="truncate">Lịch Sử Nhận Giftcode</span>
                 </DialogTitle>
                 {account && (
-                  <DialogDescription className="text-xs text-muted-foreground flex items-center gap-2 mt-0.5 flex-wrap">
+                  <DialogDescription className="text-xs text-muted-foreground flex items-center gap-x-2 gap-y-1 mt-1 flex-wrap">
                     <span className="font-semibold text-foreground">
                       {account.nickname || "Vô danh"}
                     </span>
-                    <span>•</span>
-                    <span className="font-mono">UID: {account.uid}</span>
-                    <span>•</span>
+                    <span aria-hidden="true">•</span>
+                    <span>
+                      UID:{" "}
+                      <span className="font-mono font-semibold text-foreground/90">
+                        {account.uid}
+                      </span>
+                    </span>
                     <ServerTag serverId={account.server_id} />
                   </DialogDescription>
                 )}
@@ -307,9 +312,15 @@ export function AccountRedemptionsDialog({
               {successCount}/{totalAccountRedemptions} Mã Thành Công
             </Badge>
           </div>
+        </DialogHeader>
 
+        {/* Tầng 2: Unified Mobile Scrollable Body / Desktop Split Scroll */}
+        <div
+          data-testid="redemptions-scroll-body"
+          className="flex-1 min-h-0 overflow-y-auto overscroll-y-contain px-4 py-3 space-y-3 sm:px-6 sm:flex sm:flex-col sm:overflow-hidden"
+        >
           {/* Quick Filter Tabs & Search Bar */}
-          <div className="pt-3 flex flex-col gap-2.5">
+          <div className="sm:shrink-0 flex flex-col gap-2.5">
             <div className="flex flex-wrap items-center gap-1.5">
               {(
                 [
@@ -336,7 +347,7 @@ export function AccountRedemptionsDialog({
                 >
                   {tab.label}
                   {tab.id !== "ALL" && (
-                    <span className="ml-1 opacity-80 text-xs">
+                    <span className="ml-1 opacity-80 text-xs font-mono">
                       ({getTabStatusCount(tab.id)})
                     </span>
                   )}
@@ -358,93 +369,96 @@ export function AccountRedemptionsDialog({
               />
             </div>
           </div>
-        </DialogHeader>
 
-        {/* List Content */}
-        <TableContainer
-          isOverlayLoading={isLoading && redemptions.length > 0}
-          overlayLabel="Đang tải lịch sử giftcode..."
-          className="flex-1 max-h-[50vh] border-0"
-        >
-          <div className="overflow-y-auto py-2 pr-1 space-y-2">
-            {isLoading && redemptions.length === 0 ? (
-              <div className="py-12 flex flex-col items-center justify-center gap-2 text-muted-foreground">
-                <Loader2 className="h-6 w-6 animate-spin text-primary" />
-                <span className="text-xs">Đang tải lịch sử giftcode...</span>
-              </div>
-            ) : errorMessage ? (
-              <div className="py-10 text-center space-y-3">
-                <AlertTriangle className="h-8 w-8 mx-auto text-rose-500 opacity-80" />
-                <p className="text-xs sm:text-sm font-semibold text-rose-600 dark:text-rose-400">
-                  {errorMessage}
-                </p>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => void loadRedemptions()}
-                  className="min-h-[44px] sm:min-h-[36px] px-4 text-xs font-bold gap-1.5 cursor-pointer"
-                >
-                  <RotateCcw className="h-3.5 w-3.5" />
-                  <span>Thử lại</span>
-                </Button>
-              </div>
-            ) : displayRedemptions.length > 0 ? (
-              <div className="divide-y divide-border/40 rounded-xl border border-border/50 overflow-hidden bg-muted/10">
-                {displayRedemptions.map((item) => (
-                  <div
-                    key={item.id}
-                    className="p-3.5 hover:bg-muted/30 transition-colors flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-xs"
+          {/* List Content */}
+          <TableContainer
+            isOverlayLoading={isLoading && redemptions.length > 0}
+            overlayLabel="Đang tải lịch sử giftcode..."
+            className="border-0 sm:flex-1 sm:min-h-0 sm:flex sm:flex-col"
+          >
+            <div
+              data-testid="redemptions-list-scroll"
+              className="py-1 sm:flex-1 sm:min-h-0 sm:overflow-y-auto sm:overscroll-y-contain sm:pr-1 space-y-2"
+            >
+              {isLoading && redemptions.length === 0 ? (
+                <div className="py-12 flex flex-col items-center justify-center gap-2 text-muted-foreground">
+                  <Loader2 className="h-6 w-6 animate-spin text-primary" />
+                  <span className="text-xs">Đang tải lịch sử giftcode...</span>
+                </div>
+              ) : errorMessage ? (
+                <div className="py-10 text-center space-y-3">
+                  <AlertTriangle className="h-8 w-8 mx-auto text-rose-500 opacity-80" />
+                  <p className="text-xs sm:text-sm font-semibold text-rose-600 dark:text-rose-400">
+                    {errorMessage}
+                  </p>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => void loadRedemptions()}
+                    className="min-h-[44px] sm:min-h-[36px] px-4 text-xs font-bold gap-1.5 cursor-pointer"
                   >
-                    <div className="min-w-0 space-y-1">
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <span className="font-mono font-bold text-sm tracking-wide text-foreground">
-                          {item.gift_code}
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => handleCopyCode(item.gift_code)}
-                          title="Sao chép mã"
-                          aria-label={`Sao chép mã ${item.gift_code}`}
-                          className="min-h-[44px] min-w-[44px] sm:min-h-[28px] sm:min-w-[28px] -my-2 sm:my-0 inline-flex items-center justify-center text-muted-foreground hover:text-primary transition-colors rounded hover:bg-muted/80 cursor-pointer"
-                        >
-                          {copiedCode === item.gift_code ? (
-                            <Check className="h-3.5 w-3.5 text-emerald-500" />
-                          ) : (
-                            <Copy className="h-3.5 w-3.5" />
-                          )}
-                        </button>
-                        {getStatusBadge(item.status)}
+                    <RotateCcw className="h-3.5 w-3.5" />
+                    <span>Thử lại</span>
+                  </Button>
+                </div>
+              ) : displayRedemptions.length > 0 ? (
+                <div className="divide-y divide-border/40 rounded-xl border-0 sm:border sm:border-border/50 overflow-hidden bg-muted/20 sm:bg-muted/10">
+                  {displayRedemptions.map((item) => (
+                    <div
+                      key={item.id}
+                      className="p-3.5 hover:bg-muted/30 transition-colors flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-xs"
+                    >
+                      <div className="min-w-0 space-y-1">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span className="font-mono font-bold text-sm tracking-wide text-foreground">
+                            {item.gift_code}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => handleCopyCode(item.gift_code)}
+                            title="Sao chép mã"
+                            aria-label={`Sao chép mã ${item.gift_code}`}
+                            className="min-h-[44px] min-w-[44px] sm:min-h-[28px] sm:min-w-[28px] -my-2 sm:my-0 inline-flex items-center justify-center text-muted-foreground hover:text-primary transition-colors rounded hover:bg-muted/80 cursor-pointer"
+                          >
+                            {copiedCode === item.gift_code ? (
+                              <Check className="h-3.5 w-3.5 text-emerald-500" />
+                            ) : (
+                              <Copy className="h-3.5 w-3.5" />
+                            )}
+                          </button>
+                          {getStatusBadge(item.status)}
+                        </div>
+                        {item.api_message && (
+                          <p className="text-xs text-muted-foreground break-words">
+                            {item.api_message}
+                          </p>
+                        )}
                       </div>
-                      {item.api_message && (
-                        <p className="text-xs text-muted-foreground break-words">
-                          {item.api_message}
-                        </p>
-                      )}
-                    </div>
 
-                    <div className="sm:text-right shrink-0">
-                      <div className="text-xs text-muted-foreground font-mono flex items-center gap-1 sm:justify-end">
-                        <Clock className="h-3.5 w-3.5" />
-                        <span>{formatLocalizedDateTime(item.created_at, "vi")}</span>
+                      <div className="sm:text-right shrink-0">
+                        <div className="text-xs text-muted-foreground font-mono flex items-center gap-1 sm:justify-end">
+                          <Clock className="h-3.5 w-3.5" />
+                          <span>{formatLocalizedDateTime(item.created_at, "vi")}</span>
+                        </div>
                       </div>
                     </div>
-                  </div>
-                ))}
-              </div>
-            ) : (
-              <div className="py-12 text-center text-muted-foreground space-y-2">
-                <Gift className="h-8 w-8 mx-auto opacity-30" />
-                <p className="text-xs sm:text-sm font-semibold">
-                  {search || filterStatus !== "ALL"
-                    ? "Không có giftcode nào khớp với bộ lọc hiện tại"
-                    : "Tài khoản này chưa có lịch sử nhận giftcode nào"}
-                </p>
-              </div>
-            )}
-          </div>
-        </TableContainer>
+                  ))}
+                </div>
+              ) : (
+                <div className="py-12 text-center text-muted-foreground space-y-2">
+                  <Gift className="h-8 w-8 mx-auto opacity-30" />
+                  <p className="text-xs sm:text-sm font-semibold">
+                    {search || filterStatus !== "ALL"
+                      ? "Không có giftcode nào khớp với bộ lọc hiện tại"
+                      : "Tài khoản này chưa có lịch sử nhận giftcode nào"}
+                  </p>
+                </div>
+              )}
+            </div>
+          </TableContainer>
+        </div>
 
-        {/* Reusable Pagination */}
+        {/* Tầng 3: Compact Fixed Footer Pagination */}
         <AdminPagination
           currentPage={currentPage}
           totalPages={effectiveTotalPages}
@@ -455,6 +469,7 @@ export function AccountRedemptionsDialog({
             setPageSize(size);
             setCurrentPage(1);
           }}
+          className="px-3 py-2 sm:px-6 sm:py-3 shrink-0 bg-card"
         />
       </DialogContent>
     </Dialog>

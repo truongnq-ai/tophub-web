@@ -13,6 +13,7 @@ import { AdminPagination } from "./pagination";
 import { AccountRedemptionsDialog } from "./account-redemptions-dialog";
 import { AccountCheckinsDialog } from "./account-checkins-dialog";
 import { AccountPaymentsDialog } from "./account-payments-dialog";
+import { AccountProDialog } from "./account-pro-dialog";
 import {
   AccountsToolbar,
   type AccountSortByValue,
@@ -38,6 +39,7 @@ interface TabAccountsProps {
   accSpenderTierFilter?: string;
   setAccSpenderTierFilter?: (val: string) => void;
   onOpenAccountPayments?: (acc: AdminAccountItem) => void;
+  onProChanged?: () => void;
 }
 
 export function TabAccounts({
@@ -52,6 +54,7 @@ export function TabAccounts({
   accSpenderTierFilter,
   setAccSpenderTierFilter,
   onOpenAccountPayments,
+  onProChanged,
 }: TabAccountsProps) {
   const { toast } = useToast();
   const isMobile = useIsMobile();
@@ -189,6 +192,9 @@ export function TabAccounts({
   const [selectedAccountForPayments, setSelectedAccountForPayments] =
     useState<AdminAccountItem | null>(null);
   const [isPaymentsOpen, setIsPaymentsOpen] = useState(false);
+  const [selectedAccountForPro, setSelectedAccountForPro] =
+    useState<AdminAccountItem | null>(null);
+  const [isProDialogOpen, setIsProDialogOpen] = useState(false);
 
   const openPaymentsDialog = (acc: AdminAccountItem) => {
     if (onOpenAccountPayments) {
@@ -440,6 +446,10 @@ export function TabAccounts({
                 setSelectedAccountForCheckins(acc);
                 setIsCheckinsOpen(true);
               }}
+              onOpenPro={(acc) => {
+                setSelectedAccountForPro(acc);
+                setIsProDialogOpen(true);
+              }}
               onClearFilters={handleResetAllFilters}
             />
           ) : (
@@ -459,6 +469,10 @@ export function TabAccounts({
               onOpenCheckins={(acc) => {
                 setSelectedAccountForCheckins(acc);
                 setIsCheckinsOpen(true);
+              }}
+              onOpenPro={(acc) => {
+                setSelectedAccountForPro(acc);
+                setIsProDialogOpen(true);
               }}
               onClearFilters={handleResetAllFilters}
             />
@@ -504,6 +518,19 @@ export function TabAccounts({
         onOpenChange={(open) => {
           setIsCheckinsOpen(open);
           if (!open) setSelectedAccountForCheckins(null);
+        }}
+      />
+
+      <AccountProDialog
+        account={selectedAccountForPro}
+        open={isProDialogOpen}
+        onOpenChange={(open) => {
+          setIsProDialogOpen(open);
+          if (!open) setSelectedAccountForPro(null);
+        }}
+        onSuccess={() => {
+          void fetchServerAccounts();
+          onProChanged?.();
         }}
       />
     </Card>

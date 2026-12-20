@@ -567,6 +567,47 @@ describe("AdminManager Component", () => {
   });
 
   it("should support retrying checkins and render Avatar/ServerTag in Tab Checkins", async () => {
+    const todayUtc = new Date().toISOString().slice(0, 10);
+    mockGetAdminCheckinsAction.mockResolvedValue({
+      success: true,
+      data: {
+        items: [
+          {
+            id: "chk-today-fail",
+            game_account_id: "acc-3",
+            uid: "2446869146318",
+            nickname: "CyberViking",
+            server_id: "S1028",
+            game_day: todayUtc,
+            status: "FAILED",
+            created_at: new Date().toISOString(),
+          },
+          {
+            id: "chk-past-fail",
+            game_account_id: "acc-4",
+            uid: "2446869146319",
+            nickname: "PhoenixLord",
+            server_id: "S1045",
+            game_day: "2026-10-12",
+            status: "FAILED",
+            created_at: "2026-10-12T06:02:40Z",
+          },
+        ],
+        total: 2,
+        page: 1,
+        limit: 20,
+        total_pages: 1,
+        summary: {
+          total_checkins: 2,
+          failed_count: 2,
+          pending_count: 0,
+          already_checked_count: 0,
+          success_count: 0,
+          distinct_days: [todayUtc, "2026-10-12"],
+        },
+      },
+    });
+
     await renderAdminManager();
 
     const checkinsTab = screen.getByRole("tab", { name: /Lịch Sử Điểm Danh/i });
@@ -583,11 +624,12 @@ describe("AdminManager Component", () => {
     });
     expect(retryAllBtn).toBeDefined();
 
-    // Click retry single on first failed/pending row with exact regex
+    // Only today's FAILED row gets single retry button; past row shows "Đã đóng sổ"
     const retrySingleBtns = screen.getAllByRole("button", {
       name: /^Điểm danh lại$/i,
     });
-    expect(retrySingleBtns.length).toBeGreaterThan(0);
+    expect(retrySingleBtns.length).toBe(1);
+    expect(screen.getByText("Đã đóng sổ")).toBeDefined();
 
     await act(async () => {
       fireEvent.click(retrySingleBtns[0]);
@@ -598,6 +640,8 @@ describe("AdminManager Component", () => {
       fireEvent.click(retryAllBtn);
     });
     expect(mockRetryAllAdminCheckinsAction).toHaveBeenCalled();
+
+    mockGetAdminCheckinsAction.mockResolvedValue({ success: true, data: MOCK_CHECKINS });
   });
 
   it("keeps FAILED status when retryAllAdminCheckinsAction fails (does not fake optimistic SUCCESS)", async () => {

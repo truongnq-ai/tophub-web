@@ -23,6 +23,7 @@ import type {
   AdminRetryResponse,
   AdminWeeklyTimelineItem,
   AdminAccountCheckinHistory,
+  AdminAccountTodayCheckinResult,
   AdminAccountPaymentsResponse,
   AdminAccountsListResponse,
   AdminGiftcodesListResponse,
@@ -51,6 +52,16 @@ import type {
   AdminAnnouncementsListResponse,
   AdminCreateAnnouncementInput,
   AdminUpdateAnnouncementInput,
+  SubscriptionSourceType,
+  AdminSubscriptionItem,
+  AdminSubscriptionsSummary,
+  AdminSubscriptionsListResponse,
+  AdminAccountSubscriptionsResponse,
+  AdminGrantProInput,
+  AdminGrantProSuccessItem,
+  AdminGrantProBulkResponse,
+  AdminRevokeProInput,
+  AdminRevokeProResponse,
   SystemHealthStatus,
 } from "@/types/api";
 
@@ -176,7 +187,9 @@ export const apiClient = {
   },
 
   getPlayerStatus: (uid: string) =>
-    apiFetch<PlayerStatusResponse>(`/api/v1/players/status?uid=${encodeURIComponent(uid)}`),
+    apiFetch<PlayerStatusResponse>(`/api/v1/players/status?uid=${encodeURIComponent(uid)}`, {
+      cache: "no-store",
+    }),
 
   enrollPlayer: (
     uid: string,
@@ -461,6 +474,15 @@ export const apiClient = {
       headers: { Authorization: `Bearer ${token}` },
       cache: "no-store",
     }),
+
+  retryAdminAccountTodayCheckin: (token: string, accountId: string) =>
+    apiFetch<AdminAccountTodayCheckinResult>(
+      `/api/v1/admin/accounts/${encodeURIComponent(accountId)}/checkins/retry-today`,
+      {
+        method: "POST",
+        headers: { Authorization: `Bearer ${token}` },
+      }
+    ),
 
   getAdminAccountPayments: (
     token: string,
@@ -903,6 +925,77 @@ export const apiClient = {
       {
         method: "POST",
         headers: { Authorization: `Bearer ${token}` },
+      }
+    ),
+
+  // Admin Subscriptions (PRO Grant / Extend / Revoke)
+  getAdminSubscriptions: (
+    token: string,
+    query?: {
+      page?: number;
+      limit?: number;
+      search?: string;
+      status?: string;
+      source?: string;
+    }
+  ) => {
+    const params = new URLSearchParams();
+    if (query?.page) params.set("page", String(query.page));
+    if (query?.limit) params.set("limit", String(query.limit));
+    if (query?.search) params.set("search", query.search);
+    if (query?.status) params.set("status", query.status);
+    if (query?.source) params.set("source", query.source);
+    const qs = params.toString() ? `?${params.toString()}` : "";
+    return apiFetch<AdminSubscriptionsListResponse>(
+      `/api/v1/admin/subscriptions${qs}`,
+      {
+        headers: { Authorization: `Bearer ${token}` },
+        cache: "no-store",
+      }
+    );
+  },
+
+  grantAdminPro: (token: string, payload: AdminGrantProInput) =>
+    apiFetch<AdminGrantProBulkResponse>("/api/v1/admin/subscriptions/grant", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}` },
+      body: JSON.stringify(payload),
+    }),
+
+  getAdminAccountSubscriptions: (token: string, accountId: string) =>
+    apiFetch<AdminAccountSubscriptionsResponse>(
+      `/api/v1/admin/accounts/${encodeURIComponent(accountId)}/subscriptions`,
+      {
+        headers: { Authorization: `Bearer ${token}` },
+        cache: "no-store",
+      }
+    ),
+
+  grantAdminAccountPro: (
+    token: string,
+    accountId: string,
+    payload: Omit<AdminGrantProInput, "uids">
+  ) =>
+    apiFetch<AdminGrantProSuccessItem>(
+      `/api/v1/admin/accounts/${encodeURIComponent(accountId)}/subscription/grant`,
+      {
+        method: "POST",
+        headers: { Authorization: `Bearer ${token}` },
+        body: JSON.stringify(payload),
+      }
+    ),
+
+  revokeAdminAccountPro: (
+    token: string,
+    accountId: string,
+    payload: AdminRevokeProInput
+  ) =>
+    apiFetch<AdminRevokeProResponse>(
+      `/api/v1/admin/accounts/${encodeURIComponent(accountId)}/subscription/revoke`,
+      {
+        method: "POST",
+        headers: { Authorization: `Bearer ${token}` },
+        body: JSON.stringify(payload),
       }
     ),
 };
