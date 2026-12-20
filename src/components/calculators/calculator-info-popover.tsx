@@ -114,7 +114,7 @@ export function CalculatorInfoPopover({
             onClick={handleStopPropagation}
             className={cn(
               CALC_MD3.overlayCard,
-              "relative flex max-h-[85vh] w-full max-w-2xl flex-col overflow-hidden p-4 sm:p-5"
+              "relative flex max-h-[85dvh] w-full max-w-2xl flex-col overflow-hidden p-4 sm:p-5"
             )}
           >
             <div className="flex items-start justify-between gap-3 border-b border-border/60 pb-3">
@@ -142,7 +142,7 @@ export function CalculatorInfoPopover({
               </button>
             </div>
 
-            <div className="mt-4 space-y-4 overflow-y-auto pr-1">
+            <div className="mt-4 min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-y-contain pr-1">
               {children}
             </div>
           </div>

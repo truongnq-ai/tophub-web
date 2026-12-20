@@ -76,7 +76,7 @@ export function CodexEntityDrawer({
         aria-labelledby="codex-drawer-title"
         data-testid="codex-entity-drawer"
         onClick={(e) => e.stopPropagation()}
-        className="relative w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-3xl border border-amber-500/35 bg-card/95 p-4 sm:p-6 shadow-2xl space-y-5"
+        className="relative w-full max-w-lg max-h-[90dvh] overflow-y-auto overscroll-y-contain rounded-3xl border border-amber-500/35 bg-card/95 p-4 sm:p-6 shadow-2xl space-y-5"
       >
         {/* Header + Close Button */}
         <div className="flex items-start justify-between gap-3 border-b border-border/60 pb-4">

@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, fireEvent } from "@testing-library/react";
+import { NextIntlClientProvider } from "next-intl";
 
 if (typeof globalThis.ResizeObserver === "undefined") {
   globalThis.ResizeObserver = class ResizeObserver {
@@ -249,7 +250,11 @@ describe("Phase 2 — User-Facing Popups Mobile Scroll & MD3", () => {
     expect(calcDialog.className).toContain("max-h-[85dvh]");
 
     const seed = getInitialCodexSeedRecords()[0]!;
-    render(<CodexEntityDrawer entity={seed} locale="vi" onClose={vi.fn()} />);
+    render(
+      <NextIntlClientProvider locale="vi" messages={{}}>
+        <CodexEntityDrawer entity={seed} locale="vi" onClose={vi.fn()} />
+      </NextIntlClientProvider>
+    );
     const codexDrawer = screen.getByTestId("codex-entity-drawer");
     expect(codexDrawer.className).toContain("max-h-[90dvh]");
     expect(codexDrawer.className).toContain("overscroll-y-contain");
