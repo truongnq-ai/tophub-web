@@ -33,6 +33,16 @@ import type {
   AdminGiftcodeReceiversListResponse,
   AdminRedemptionsListResponse,
   AdminCheckinsListResponse,
+  SubscriptionSourceType,
+  AdminSubscriptionItem,
+  AdminSubscriptionsSummary,
+  AdminSubscriptionsListResponse,
+  AdminAccountSubscriptionsResponse,
+  AdminGrantProInput,
+  AdminGrantProSuccessItem,
+  AdminGrantProBulkResponse,
+  AdminRevokeProInput,
+  AdminRevokeProResponse,
 } from "@/types/api";
 
 export type {
@@ -70,6 +80,16 @@ export type {
   AdminGiftcodeReceiversListResponse,
   AdminRedemptionsListResponse,
   AdminCheckinsListResponse,
+  SubscriptionSourceType,
+  AdminSubscriptionItem,
+  AdminSubscriptionsSummary,
+  AdminSubscriptionsListResponse,
+  AdminAccountSubscriptionsResponse,
+  AdminGrantProInput,
+  AdminGrantProSuccessItem,
+  AdminGrantProBulkResponse,
+  AdminRevokeProInput,
+  AdminRevokeProResponse,
 };
 
 export type AdminGiftCode = AdminGiftCodeItem;

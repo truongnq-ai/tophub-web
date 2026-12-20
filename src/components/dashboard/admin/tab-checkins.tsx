@@ -91,6 +91,7 @@ function renderCheckinStatusBadge(status: AdminCheckin["status"]) {
 export function TabCheckins({ refreshSignal }: TabCheckinsProps = {}) {
   const { toast } = useToast();
   const isMobile = useIsMobile();
+  const todayUtc = new Date().toISOString().slice(0, 10);
   const [checkins, setCheckins] = useState<AdminCheckin[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -601,7 +602,8 @@ export function TabCheckins({ refreshSignal }: TabCheckinsProps = {}) {
                           </div>
                         </div>
 
-                        {(item.status === "FAILED" || item.status === "INELIGIBLE") && (
+                        {(item.status === "FAILED" || item.status === "INELIGIBLE") &&
+                        item.game_day === todayUtc ? (
                           <Button
                             variant="outline"
                             size="sm"
@@ -614,7 +616,11 @@ export function TabCheckins({ refreshSignal }: TabCheckinsProps = {}) {
                             <RotateCcw className="h-3.5 w-3.5" />
                             <span>Điểm danh lại</span>
                           </Button>
-                        )}
+                        ) : item.status === "FAILED" || item.status === "INELIGIBLE" ? (
+                          <div className="text-xs text-muted-foreground font-mono italic">
+                            Đã đóng sổ
+                          </div>
+                        ) : null}
                       </div>
                     ))}
                   </div>
@@ -701,7 +707,8 @@ export function TabCheckins({ refreshSignal }: TabCheckinsProps = {}) {
                             </td>
 
                             <td className="px-4 py-3.5 text-right">
-                              {item.status === "FAILED" || item.status === "INELIGIBLE" ? (
+                              {(item.status === "FAILED" || item.status === "INELIGIBLE") &&
+                              item.game_day === todayUtc ? (
                                 <Button
                                   variant="outline"
                                   size="sm"
@@ -714,6 +721,10 @@ export function TabCheckins({ refreshSignal }: TabCheckinsProps = {}) {
                                   <RotateCcw className="h-3.5 w-3.5" />
                                   <span>Điểm danh lại</span>
                                 </Button>
+                              ) : item.status === "FAILED" || item.status === "INELIGIBLE" ? (
+                                <span className="text-xs text-muted-foreground font-mono italic">
+                                  Đã đóng sổ
+                                </span>
                               ) : item.status === "ALREADY_CHECKED" ? (
                                 <span className="text-xs text-sky-700 dark:text-sky-400 font-mono italic">
                                   Tự điểm danh

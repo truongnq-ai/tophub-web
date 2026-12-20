@@ -3,6 +3,7 @@
 import React from "react";
 import {
   AlertTriangle,
+  BadgeCheck,
   CalendarCheck,
   Check,
   CheckCircle2,
@@ -39,6 +40,7 @@ interface AccountsMobileListProps {
   onOpenRedemptions: (acc: AdminAccountItem) => void;
   onOpenPayments: (acc: AdminAccountItem) => void;
   onOpenCheckins: (acc: AdminAccountItem) => void;
+  onOpenPro?: (acc: AdminAccountItem) => void;
   onClearFilters: () => void;
 }
 
@@ -51,6 +53,7 @@ export function AccountsMobileList({
   onOpenRedemptions,
   onOpenPayments,
   onOpenCheckins,
+  onOpenPro,
   onClearFilters,
 }: AccountsMobileListProps) {
   if (accounts.length === 0) {
@@ -203,7 +206,7 @@ export function AccountsMobileList({
             </div>
 
             {/* Row 4: Action Buttons (>= 44px touch targets) */}
-            <div className="grid grid-cols-3 gap-2">
+            <div className={onOpenPro ? "grid grid-cols-2 gap-2" : "grid grid-cols-3 gap-2"}>
               <Button
                 type="button"
                 variant="outline"
@@ -234,6 +237,18 @@ export function AccountsMobileList({
                 <CalendarCheck className="h-4 w-4 text-blue-500" />
                 <span>Điểm danh</span>
               </Button>
+              {onOpenPro && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="min-h-[44px] gap-1.5 text-xs font-semibold cursor-pointer text-purple-600 dark:text-purple-400 border-purple-500/30 hover:bg-purple-500/10"
+                  onClick={() => onOpenPro(acc)}
+                >
+                  <BadgeCheck className="h-4 w-4 text-purple-500" />
+                  <span>Gói PRO</span>
+                </Button>
+              )}
             </div>
           </div>
         );

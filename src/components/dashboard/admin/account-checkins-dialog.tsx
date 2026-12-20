@@ -25,7 +25,10 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { TableContainer } from "@/components/ui/table-loader";
 import { useToast } from "@/hooks/use-toast";
-import { getAdminAccountCheckinsAction } from "@/actions/admin";
+import {
+  getAdminAccountCheckinsAction,
+  retryAdminAccountTodayCheckinAction,
+} from "@/actions/admin";
 import type {
   AdminAccountItem,
   AdminAccountCheckinHistory,
@@ -39,6 +42,27 @@ interface AccountCheckinsDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   account: AdminAccountItem | null;
+}
+
+function getDayFallbackNote(day: AdminAccountCheckinDay): string {
+  if (day.is_future) return "Chưa tới";
+  if (day.api_message?.trim()) return day.api_message;
+  switch (day.reason_code) {
+    case "NOT_ENROLLED_YET":
+      return "Chưa đăng ký bot vào ngày này";
+    case "SLOT_RELEASED":
+      return "Đã Ngừng Bot / Nhường Slot";
+    case "DORMANT":
+      return "Bot ngủ đông (quá 7 ngày chưa ghé web)";
+    case "AUTO_CHECKIN_OFF":
+      return "Đã tắt tự động điểm danh";
+    case "TOKEN_ERROR":
+      return "Phiên đăng nhập game lỗi / hết hạn";
+    case "MISSED_NO_LOG":
+      return "Không có lượt (Ngủ đông hoặc tạm dừng)";
+    default:
+      return "Không có lượt";
+  }
 }
 
 export function AccountCheckinsDialog({
@@ -82,26 +106,41 @@ export function AccountCheckinsDialog({
   }, [open, account, loadCheckins]);
 
   const handleRetryToday = async (_todayDay: AdminAccountCheckinDay) => {
-    if (!account) return;
+    if (!account || retryingToday) return;
     setRetryingToday(true);
     try {
-      toast({
-        title: "Đang thử lại điểm danh...",
-        description: `Đang kết nối API game điểm danh hôm nay cho ${account.nickname}`,
-      });
-      const res = await getAdminAccountCheckinsAction(account.id, 2);
-      if (res.success && res.data) {
-        setHistory(res.data);
+      const retryRes = await retryAdminAccountTodayCheckinAction(account.id);
+      if (!retryRes.success || !retryRes.data) {
+        toast({
+          variant: "destructive",
+          title: "Không thể điểm danh hôm nay",
+          description: retryRes.error?.message || "Máy chủ từ chối yêu cầu điểm danh.",
+        });
+        return;
       }
+
+      const status = retryRes.data.status;
+      const isOk = status === "SUCCESS" || status === "ALREADY_CHECKED";
       toast({
-        title: "Đã làm mới trạng thái",
-        description: "Lịch sử điểm danh đã được cập nhật mới nhất",
+        variant: isOk ? "default" : "destructive",
+        title:
+          status === "ALREADY_CHECKED"
+            ? "Tài khoản đã điểm danh trước đó"
+            : status === "SUCCESS"
+              ? "Điểm danh hôm nay thành công"
+              : status === "INELIGIBLE"
+                ? "Chưa đủ điều kiện điểm danh"
+                : "Điểm danh hôm nay thất bại",
+        description:
+          retryRes.data.api_message ||
+          `Tài khoản ${account.nickname} (${retryRes.data.game_day})`,
       });
+      await loadCheckins();
     } catch {
       toast({
         variant: "destructive",
         title: "Lỗi thực thi",
-        description: "Không thể thử lại điểm danh hôm nay",
+        description: "Không thể kết nối máy chủ để điểm danh hôm nay",
       });
     } finally {
       setRetryingToday(false);
@@ -196,7 +235,7 @@ export function AccountCheckinsDialog({
                   </span>
                 ) : (
                   <span className="text-xs text-muted-foreground italic">
-                    {day.is_future ? "Chưa tới" : "Không có lượt"}
+                    {getDayFallbackNote(day)}
                   </span>
                 )}
 
@@ -223,9 +262,9 @@ export function AccountCheckinsDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="w-[calc(100vw-24px)] max-w-2xl max-h-[90vh] flex flex-col p-4 sm:p-6 rounded-2xl bg-card border border-border/80 shadow-2xl">
-        <DialogHeader className="pb-3 border-b border-border/50">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      <DialogContent className="w-[calc(100vw-24px)] max-w-2xl max-h-[92dvh] flex flex-col gap-0 overflow-hidden p-0 rounded-2xl bg-card border border-border/80 shadow-2xl">
+        <DialogHeader className="p-4 pb-3 sm:p-6 sm:pb-3 border-b border-border/50 shrink-0 text-left">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
             <div className="flex items-center gap-3 min-w-0">
               {account && (
                 <AccountAvatar
@@ -234,19 +273,23 @@ export function AccountCheckinsDialog({
                   size="md"
                 />
               )}
-              <div className="min-w-0">
-                <DialogTitle className="text-base sm:text-lg font-bold font-heading text-foreground flex items-center gap-2">
+              <div className="min-w-0 flex-1">
+                <DialogTitle className="pr-8 text-base sm:text-lg font-bold font-heading text-foreground flex items-center gap-2">
                   <CalendarCheck className="h-5 w-5 text-emerald-500 shrink-0" />
-                  <span>Lịch Sử Điểm Danh (2 Tuần)</span>
+                  <span className="truncate">Lịch Sử Điểm Danh (2 Tuần)</span>
                 </DialogTitle>
                 {account && (
-                  <DialogDescription className="text-xs text-muted-foreground flex items-center gap-2 mt-0.5 flex-wrap">
+                  <DialogDescription className="text-xs text-muted-foreground flex items-center gap-x-2 gap-y-1 mt-1 flex-wrap">
                     <span className="font-semibold text-foreground">
                       {account.nickname || "Vô danh"}
                     </span>
-                    <span>•</span>
-                    <span className="font-mono">UID: {account.uid}</span>
-                    <span>•</span>
+                    <span aria-hidden="true">•</span>
+                    <span>
+                      UID:{" "}
+                      <span className="font-mono font-semibold text-foreground/90">
+                        {account.uid}
+                      </span>
+                    </span>
                     <ServerTag serverId={account.server_id} />
                   </DialogDescription>
                 )}
@@ -267,9 +310,15 @@ export function AccountCheckinsDialog({
               </div>
             )}
           </div>
+        </DialogHeader>
 
+        {/* Unified Mobile Scrollable Body / Desktop Split Scroll */}
+        <div
+          data-testid="checkins-scroll-body"
+          className="flex-1 min-h-0 overflow-y-auto overscroll-y-contain px-4 py-3 space-y-3 sm:px-6 sm:flex sm:flex-col sm:overflow-hidden"
+        >
           {/* Audit Mode Information Banner */}
-          <div className="mt-3 p-3 rounded-xl bg-muted/40 border border-border/50 flex items-start gap-2 text-xs text-muted-foreground">
+          <div className="sm:shrink-0 p-3 rounded-xl bg-muted/40 border-0 sm:border sm:border-border/50 flex items-start gap-2 text-xs text-muted-foreground">
             <Info className="h-4 w-4 text-primary shrink-0 mt-0.5" />
             <div className="leading-relaxed">
               <span className="font-semibold text-foreground">
@@ -279,76 +328,79 @@ export function AccountCheckinsDialog({
               <span className="font-mono font-bold text-foreground">00:00 UTC</span> (giờ reset máy chủ game). Theo cơ chế game Top Heroes, máy chủ game không hỗ trợ điểm danh bù ngày cũ.
             </div>
           </div>
-        </DialogHeader>
 
-        {/* 2-Week Tables Content */}
-        <TableContainer
-          isOverlayLoading={isLoading && history !== null}
-          overlayLabel="Đang tải lịch sử điểm danh..."
-          className="flex-1 max-h-[55vh] border-0"
-        >
-          <div className="overflow-y-auto py-2 pr-1 space-y-4">
-            {isLoading && history === null ? (
-              <div className="py-12 flex flex-col items-center justify-center gap-2 text-muted-foreground">
-                <Loader2 className="h-6 w-6 animate-spin text-primary" />
-                <span className="text-xs">Đang tải lịch sử điểm danh 2 tuần...</span>
-              </div>
-            ) : errorMessage ? (
-              <div className="py-10 text-center space-y-3">
-                <AlertTriangle className="h-8 w-8 mx-auto text-rose-500 opacity-80" />
-                <p className="text-xs sm:text-sm font-semibold text-rose-600 dark:text-rose-400">
-                  {errorMessage}
-                </p>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => void loadCheckins()}
-                  className="min-h-[44px] sm:min-h-[36px] px-4 text-xs font-bold gap-1.5 cursor-pointer"
-                >
-                  <RotateCcw className="h-3.5 w-3.5" />
-                  <span>Thử lại</span>
-                </Button>
-              </div>
-            ) : history ? (
-              <>
-                <div className="space-y-2">
-                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1 text-xs font-bold uppercase tracking-wider text-muted-foreground">
-                    <span className="flex items-center gap-1.5 text-foreground">
-                      <Sparkles className="h-3.5 w-3.5 text-amber-500" />
-                      Tuần Hiện Tại (Thứ 2 ➔ Chủ Nhật)
-                    </span>
-                    <span className="text-xs font-mono font-semibold">
-                      {history.weeks.current_week[0]?.game_day} ➔{" "}
-                      {history.weeks.current_week[6]?.game_day}
-                    </span>
-                  </div>
-                  {renderWeekTable(history.weeks.current_week, true)}
+          {/* 2-Week Tables Content */}
+          <TableContainer
+            isOverlayLoading={isLoading && history !== null}
+            overlayLabel="Đang tải lịch sử điểm danh..."
+            className="border-0 sm:flex-1 sm:min-h-0 sm:flex sm:flex-col"
+          >
+            <div
+              data-testid="checkins-list-scroll"
+              className="py-1 sm:flex-1 sm:min-h-0 sm:overflow-y-auto sm:overscroll-y-contain sm:pr-1 space-y-4"
+            >
+              {isLoading && history === null ? (
+                <div className="py-12 flex flex-col items-center justify-center gap-2 text-muted-foreground">
+                  <Loader2 className="h-6 w-6 animate-spin text-primary" />
+                  <span className="text-xs">Đang tải lịch sử điểm danh 2 tuần...</span>
                 </div>
+              ) : errorMessage ? (
+                <div className="py-10 text-center space-y-3">
+                  <AlertTriangle className="h-8 w-8 mx-auto text-rose-500 opacity-80" />
+                  <p className="text-xs sm:text-sm font-semibold text-rose-600 dark:text-rose-400">
+                    {errorMessage}
+                  </p>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => void loadCheckins()}
+                    className="min-h-[44px] sm:min-h-[36px] px-4 text-xs font-bold gap-1.5 cursor-pointer"
+                  >
+                    <RotateCcw className="h-3.5 w-3.5" />
+                    <span>Thử lại</span>
+                  </Button>
+                </div>
+              ) : history ? (
+                <>
+                  <div className="space-y-2">
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1 text-xs font-bold uppercase tracking-wider text-muted-foreground">
+                      <span className="flex items-center gap-1.5 text-foreground">
+                        <Sparkles className="h-3.5 w-3.5 text-amber-500" />
+                        Tuần Hiện Tại (Thứ 2 ➔ Chủ Nhật)
+                      </span>
+                      <span className="text-xs font-mono font-semibold">
+                        {history.weeks.current_week[0]?.game_day} ➔{" "}
+                        {history.weeks.current_week[6]?.game_day}
+                      </span>
+                    </div>
+                    {renderWeekTable(history.weeks.current_week, true)}
+                  </div>
 
-                <div className="space-y-2 pt-2">
-                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1 text-xs font-bold uppercase tracking-wider text-muted-foreground">
-                    <span className="flex items-center gap-1.5 text-muted-foreground">
-                      <Calendar className="h-3.5 w-3.5 opacity-70" />
-                      Tuần Trước (Đã Đóng Sổ)
-                    </span>
-                    <span className="text-xs font-mono font-semibold text-muted-foreground">
-                      {history.weeks.previous_week[0]?.game_day} ➔{" "}
-                      {history.weeks.previous_week[6]?.game_day}
-                    </span>
+                  <div className="space-y-2 pt-2">
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1 text-xs font-bold uppercase tracking-wider text-muted-foreground">
+                      <span className="flex items-center gap-1.5 text-muted-foreground">
+                        <Calendar className="h-3.5 w-3.5 opacity-70" />
+                        Tuần Trước (Đã Đóng Sổ)
+                      </span>
+                      <span className="text-xs font-mono font-semibold text-muted-foreground">
+                        {history.weeks.previous_week[0]?.game_day} ➔{" "}
+                        {history.weeks.previous_week[6]?.game_day}
+                      </span>
+                    </div>
+                    {renderWeekTable(history.weeks.previous_week, false)}
                   </div>
-                  {renderWeekTable(history.weeks.previous_week, false)}
+                </>
+              ) : (
+                <div className="py-12 text-center text-muted-foreground space-y-2">
+                  <CalendarCheck className="h-8 w-8 mx-auto opacity-30" />
+                  <p className="text-xs sm:text-sm font-semibold">
+                    Không tìm thấy dữ liệu điểm danh của tài khoản này
+                  </p>
                 </div>
-              </>
-            ) : (
-              <div className="py-12 text-center text-muted-foreground space-y-2">
-                <CalendarCheck className="h-8 w-8 mx-auto opacity-30" />
-                <p className="text-xs sm:text-sm font-semibold">
-                  Không tìm thấy dữ liệu điểm danh của tài khoản này
-                </p>
-              </div>
-            )}
-          </div>
-        </TableContainer>
+              )}
+            </div>
+          </TableContainer>
+        </div>
       </DialogContent>
     </Dialog>
   );

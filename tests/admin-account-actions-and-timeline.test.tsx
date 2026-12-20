@@ -11,6 +11,7 @@ const mockGetAdminAccountRedemptionsAction = vi.fn();
 const mockGetAdminAccountCheckinsAction = vi.fn();
 const mockGetAdminWeeklyTimelineAction = vi.fn();
 const mockRetryAdminCheckinAction = vi.fn();
+const mockRetryAdminAccountTodayCheckinAction = vi.fn();
 const mockGetAdminAccountPaymentsAction = vi.fn();
 
 vi.mock("@/actions/admin", () => ({
@@ -18,6 +19,7 @@ vi.mock("@/actions/admin", () => ({
   getAdminAccountCheckinsAction: (...args: any[]) => mockGetAdminAccountCheckinsAction(...args),
   getAdminWeeklyTimelineAction: (...args: any[]) => mockGetAdminWeeklyTimelineAction(...args),
   retryAdminCheckinAction: (...args: any[]) => mockRetryAdminCheckinAction(...args),
+  retryAdminAccountTodayCheckinAction: (...args: any[]) => mockRetryAdminAccountTodayCheckinAction(...args),
   getAdminAccountPaymentsAction: (...args: any[]) => mockGetAdminAccountPaymentsAction(...args),
 }));
 
@@ -638,10 +640,27 @@ describe("Admin Account Actions and Weekly Timeline", () => {
   });
 
   describe("AccountCheckinsDialog Component", () => {
-    it("should display audit metrics, 00:00 UTC notice, and allow retry today if failed", async () => {
+    it("should display audit metrics, 00:00 UTC notice, reason notes, and call retryAdminAccountTodayCheckinAction on today retry", async () => {
+      const history = createMockHistory();
+      history.weeks.current_week[2] = {
+        ...history.weeks.current_week[2]!,
+        status: "UNCHECKED",
+        is_future: false,
+        reason_code: "MISSED_NO_LOG",
+      };
       mockGetAdminAccountCheckinsAction.mockResolvedValue({
         success: true,
-        data: createMockHistory(),
+        data: history,
+      });
+      mockRetryAdminAccountTodayCheckinAction.mockResolvedValueOnce({
+        success: true,
+        data: {
+          id: "chk-today",
+          game_day: "2026-10-13",
+          status: "SUCCESS",
+          api_message: "",
+          already_completed: false,
+        },
       });
 
       render(
@@ -656,18 +675,20 @@ describe("Admin Account Actions and Weekly Timeline", () => {
         expect(screen.getByText(/3d streak/i)).toBeDefined();
         expect(screen.getByText(/00:00 UTC/i)).toBeDefined();
         expect(screen.getByText(/10\/14 Ngày/i)).toBeDefined();
+        expect(screen.getByText(/Ngủ đông hoặc tạm dừng/i)).toBeDefined();
       });
 
-      // Check retry button for today
       const retryTodayBtn = screen.getByRole("button", { name: /Thử lại hôm nay/i });
       expect(retryTodayBtn).toBeDefined();
 
       fireEvent.click(retryTodayBtn);
 
       await waitFor(() => {
+        expect(mockRetryAdminAccountTodayCheckinAction).toHaveBeenCalledWith("acc-test-1");
+        expect(mockGetAdminAccountCheckinsAction).toHaveBeenCalledTimes(2);
         expect(mockToast).toHaveBeenCalledWith(
           expect.objectContaining({
-            title: "Đang thử lại điểm danh...",
+            title: "Điểm danh hôm nay thành công",
           })
         );
       });

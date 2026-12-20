@@ -37,6 +37,7 @@ import type {
 import { extractPaginatedResult } from "./admin/types";
 import { AdminSidebar, type AdminTabId } from "./admin/admin-sidebar";
 import { TabAccounts } from "./admin/tab-accounts";
+import { TabSubscriptions } from "./admin/tab-subscriptions";
 import { TabWhaleAnalytics } from "./admin/tab-whale-analytics";
 import { TabGiftcodes } from "./admin/tab-giftcodes";
 import { TabRedemptions } from "./admin/tab-redemptions";
@@ -653,6 +654,7 @@ export function AdminManager({
           onSelectTab={setActiveTab}
           badges={{
             accountsCount: totalAccountsCount,
+            activeProCount: proCount,
             activeGiftcodesCount: giftCodesCount,
             redemptionsCount: redemptionsCount,
             failedRedemptionsCount: failedRedemptionsCount,
@@ -684,6 +686,18 @@ export function AdminManager({
               accSpenderTierFilter={accSpenderTierFilter}
               setAccSpenderTierFilter={setAccSpenderTierFilter}
               onOpenAccountPayments={handleOpenAccountPayments}
+              onProChanged={() => {
+                void handleUnifiedRefresh();
+              }}
+            />
+          )}
+
+          {activeTab === "subscriptions" && (
+            <TabSubscriptions
+              refreshSignal={refreshSignal}
+              onChanged={() => {
+                void handleUnifiedRefresh();
+              }}
             />
           )}
 

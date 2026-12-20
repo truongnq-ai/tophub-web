@@ -45,6 +45,7 @@ import {
 } from "@/actions/players";
 import type { PlayerStatusResponse } from "@/types/api";
 import { formatServerCode } from "@/lib/utils";
+import { CheckinHistoryCard } from "@/components/shared/checkin-history-card";
 import { BotKeepAliveBanner } from "@/components/home/bot-keepalive-banner";
 
 interface UidControlDashboardProps {
@@ -112,6 +113,18 @@ export function UidControlDashboard({ account, initialActiveCodes }: UidControlD
       setLoading(false);
     }
   }, [account, saveAccount]);
+
+  const didWakeupRecheckRef = React.useRef(false);
+  useEffect(() => {
+    if (!keepAliveStatus?.checkin_queued || didWakeupRecheckRef.current) return;
+    const todayNode = statusData?.checkin_history?.weeks.current_week.find((d) => d.is_today);
+    if (todayNode && todayNode.status !== "UNCHECKED" && todayNode.status !== "PENDING") return;
+    const timer = setTimeout(() => {
+      didWakeupRecheckRef.current = true;
+      void loadStatus();
+    }, 4000);
+    return () => clearTimeout(timer);
+  }, [keepAliveStatus?.checkin_queued, statusData?.checkin_history, loadStatus]);
 
   useEffect(() => {
     loadStatus();
@@ -458,6 +471,16 @@ export function UidControlDashboard({ account, initialActiveCodes }: UidControlD
           </div>
         </CardContent>
       </Card>
+
+      {/* 2-Week Check-in History */}
+      {statusData?.checkin_history && (
+        <CheckinHistoryCard
+          history={statusData.checkin_history}
+          isTodayQueued={Boolean(keepAliveStatus?.checkin_queued)}
+          onRefresh={loadStatus}
+          isRefreshing={loading}
+        />
+      )}
 
       {/* Recent Redemptions History */}
       <Card className="card-rpg rounded-2xl sm:rounded-3xl">

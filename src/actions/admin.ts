@@ -15,6 +15,7 @@ import type {
   AdminRetryResponse,
   AdminWeeklyTimelineItem,
   AdminAccountCheckinHistory,
+  AdminAccountTodayCheckinResult,
   AdminAccountPaymentsResponse,
   AdminAccountsListResponse,
   AdminGiftcodesListResponse,
@@ -35,6 +36,13 @@ import type {
   AdminAnnouncementsListResponse,
   AdminCreateAnnouncementInput,
   AdminUpdateAnnouncementInput,
+  AdminSubscriptionsListResponse,
+  AdminAccountSubscriptionsResponse,
+  AdminGrantProInput,
+  AdminGrantProSuccessItem,
+  AdminGrantProBulkResponse,
+  AdminRevokeProInput,
+  AdminRevokeProResponse,
   SystemHealthStatus,
 } from "@/types/api";
 
@@ -255,6 +263,14 @@ export async function getAdminAccountCheckinsAction(
   const auth = getAdminTokenOrUnauthorized<AdminAccountCheckinHistory>();
   if ("errorResponse" in auth) return auth.errorResponse;
   return apiClient.getAdminAccountCheckins(auth.token, accountId, weeks);
+}
+
+export async function retryAdminAccountTodayCheckinAction(
+  accountId: string
+): Promise<ApiResponse<AdminAccountTodayCheckinResult>> {
+  const auth = getAdminTokenOrUnauthorized<AdminAccountTodayCheckinResult>();
+  if ("errorResponse" in auth) return auth.errorResponse;
+  return apiClient.retryAdminAccountTodayCheckin(auth.token, accountId);
 }
 
 export async function getAdminWeeklyTimelineAction(): Promise<ApiResponse<AdminWeeklyTimelineItem[]>> {
@@ -485,4 +501,50 @@ export async function resetAdminAnnouncementsAction(): Promise<
   const res = await apiClient.resetAdminAnnouncements(auth.token);
   if (res.success) revalidateHomepageAnnouncements();
   return res;
+}
+
+export async function getAdminSubscriptionsAction(query?: {
+  page?: number;
+  limit?: number;
+  search?: string;
+  status?: string;
+  source?: string;
+}): Promise<ApiResponse<AdminSubscriptionsListResponse>> {
+  const auth = getAdminTokenOrUnauthorized<AdminSubscriptionsListResponse>();
+  if ("errorResponse" in auth) return auth.errorResponse;
+  return apiClient.getAdminSubscriptions(auth.token, query);
+}
+
+export async function grantAdminProAction(
+  payload: AdminGrantProInput
+): Promise<ApiResponse<AdminGrantProBulkResponse>> {
+  const auth = getAdminTokenOrUnauthorized<AdminGrantProBulkResponse>();
+  if ("errorResponse" in auth) return auth.errorResponse;
+  return apiClient.grantAdminPro(auth.token, payload);
+}
+
+export async function getAdminAccountSubscriptionsAction(
+  accountId: string
+): Promise<ApiResponse<AdminAccountSubscriptionsResponse>> {
+  const auth = getAdminTokenOrUnauthorized<AdminAccountSubscriptionsResponse>();
+  if ("errorResponse" in auth) return auth.errorResponse;
+  return apiClient.getAdminAccountSubscriptions(auth.token, accountId);
+}
+
+export async function grantAdminAccountProAction(
+  accountId: string,
+  payload: Omit<AdminGrantProInput, "uids">
+): Promise<ApiResponse<AdminGrantProSuccessItem>> {
+  const auth = getAdminTokenOrUnauthorized<AdminGrantProSuccessItem>();
+  if ("errorResponse" in auth) return auth.errorResponse;
+  return apiClient.grantAdminAccountPro(auth.token, accountId, payload);
+}
+
+export async function revokeAdminAccountProAction(
+  accountId: string,
+  payload: AdminRevokeProInput
+): Promise<ApiResponse<AdminRevokeProResponse>> {
+  const auth = getAdminTokenOrUnauthorized<AdminRevokeProResponse>();
+  if ("errorResponse" in auth) return auth.errorResponse;
+  return apiClient.revokeAdminAccountPro(auth.token, accountId, payload);
 }

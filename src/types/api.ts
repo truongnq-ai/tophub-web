@@ -170,6 +170,7 @@ export interface PlayerStatusResponse {
     status: "SUCCESS" | "ALREADY_REDEEMED" | "EXPIRED" | "INELIGIBLE" | "FAILED" | string;
     redeemed_at: string;
   }>;
+  checkin_history?: PlayerCheckinHistory;
 }
 
 export interface AdminLoginResponse {
@@ -184,6 +185,7 @@ export interface AdminAccountItem {
   server_id: string;
   country?: string;
   active_plan: string;
+  active_plan_source?: SubscriptionSourceType | string | null;
   ends_at: string | null;
   auto_redeem: boolean;
   auto_checkin: boolean;
@@ -279,11 +281,27 @@ export interface AdminWeeklyTimelineItem {
   is_future: boolean;
 }
 
+export type CheckinReasonCode =
+  | "BOT_SUCCESS"
+  | "SELF_CHECKED"
+  | "UPSTREAM_FAILED"
+  | "ACCOUNT_INELIGIBLE"
+  | "QUEUED"
+  | "UPCOMING"
+  | "NOT_ENROLLED_YET"
+  | "SLOT_RELEASED"
+  | "DORMANT"
+  | "AUTO_CHECKIN_OFF"
+  | "TOKEN_ERROR"
+  | "MISSED_NO_LOG";
+
 export interface AdminAccountCheckinDay {
   game_day: string;
   day_of_week: number;
   label: string;
   status: "SUCCESS" | "ALREADY_CHECKED" | "FAILED" | "UNCHECKED" | "UPCOMING" | string;
+  api_message?: string | null;
+  reason_code?: CheckinReasonCode;
   is_today: boolean;
   is_future: boolean;
   checked_at: string | null;
@@ -305,6 +323,16 @@ export interface AdminAccountCheckinHistory {
     current_week: AdminAccountCheckinDay[];
     previous_week: AdminAccountCheckinDay[];
   };
+}
+
+export type PlayerCheckinHistory = AdminAccountCheckinHistory;
+
+export interface AdminAccountTodayCheckinResult {
+  id: string;
+  game_day: string;
+  status: string;
+  api_message: string;
+  already_completed: boolean;
 }
 
 export type CommentIntentTag = "DISCUSSION" | "QUESTION" | "TIP";
@@ -780,3 +808,112 @@ export interface AdminCreateAnnouncementInput {
 export type AdminUpdateAnnouncementInput = Partial<AdminCreateAnnouncementInput> & {
   sortOrder?: number;
 };
+
+export type SubscriptionSourceType = "ADMIN_GRANT" | "PAYMENT" | "TRIAL";
+
+export interface AdminSubscriptionItem {
+  id: string;
+  game_account_id: string;
+  uid: string;
+  nickname: string;
+  server_id: string;
+  country?: string;
+  token_status: string;
+  activity_status?: "ACTIVE" | "DORMANT" | string;
+  auto_redeem: boolean;
+  auto_checkin: boolean;
+  slot_active?: boolean;
+  plan_code: string;
+  status: string;
+  source: SubscriptionSourceType | string;
+  starts_at: string;
+  ends_at: string;
+  note: string | null;
+  granted_by: string | null;
+  is_currently_active: boolean;
+  created_at: string;
+}
+
+export interface AdminSubscriptionsSummary {
+  active_total: number;
+  admin_granted_active: number;
+  paid_active: number;
+  expiring_soon_7d: number;
+}
+
+export interface AdminSubscriptionsListResponse {
+  items: AdminSubscriptionItem[];
+  total: number;
+  page: number;
+  limit: number;
+  total_pages: number;
+  summary: AdminSubscriptionsSummary;
+}
+
+export interface AdminAccountSubscriptionsResponse {
+  account: {
+    id: string;
+    uid: string;
+    nickname: string;
+    server_id: string;
+    token_status: string;
+    activity_status: string;
+    slot_active: boolean;
+    auto_redeem: boolean;
+    auto_checkin: boolean;
+  };
+  active_plan: "PRO" | "FREE";
+  active_ends_at: string | null;
+  has_active_payment: boolean;
+  has_active_admin_grant: boolean;
+  items: Array<{
+    id: string;
+    plan_code: string;
+    status: string;
+    source: SubscriptionSourceType | string;
+    starts_at: string;
+    ends_at: string;
+    note: string | null;
+    granted_by: string | null;
+    is_currently_active: boolean;
+    created_at: string;
+  }>;
+}
+
+export interface AdminGrantProInput {
+  uids: string[];
+  days?: number;
+  ends_at?: string;
+  note?: string | null;
+  activate_bot?: boolean;
+  enable_auto_redeem?: boolean;
+  enable_auto_checkin?: boolean;
+}
+
+export interface AdminGrantProSuccessItem {
+  accountId: string;
+  uid: string;
+  nickname: string;
+  subscriptionId: string;
+  startsAt: string;
+  endsAt: string;
+  tokenStatus: string;
+}
+
+export interface AdminGrantProBulkResponse {
+  succeeded: AdminGrantProSuccessItem[];
+  failed: Array<{ uid: string; code: string; message: string }>;
+}
+
+export interface AdminRevokeProInput {
+  scope: "ADMIN_GRANT_ONLY" | "ALL";
+  reason?: string | null;
+}
+
+export interface AdminRevokeProResponse {
+  accountId: string;
+  uid: string;
+  revokedCount: number;
+  remainingPlan: "PRO" | "FREE";
+  remainingEndsAt: string | null;
+}

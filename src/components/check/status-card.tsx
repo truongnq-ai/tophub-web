@@ -21,6 +21,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import type { PlayerStatusResponse } from "@/types/api";
 import { formatServerCode } from "@/lib/utils";
+import { CheckinHistoryCard } from "@/components/shared/checkin-history-card";
 
 interface StatusCardProps {
   data: PlayerStatusResponse;
@@ -161,6 +162,9 @@ export function StatusCard({ data }: StatusCardProps) {
           </div>
         </CardContent>
       </Card>
+
+      {/* 2-Week Check-in History */}
+      {data.checkin_history && <CheckinHistoryCard history={data.checkin_history} />}
 
       {/* Recent Redemptions */}
       <Card className="card-rpg rounded-2xl sm:rounded-3xl">

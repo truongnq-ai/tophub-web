@@ -3,6 +3,7 @@
 import React from "react";
 import {
   AlertTriangle,
+  BadgeCheck,
   CalendarCheck,
   Check,
   CheckCircle2,
@@ -44,6 +45,7 @@ interface AccountsTableProps {
   onOpenRedemptions: (acc: AdminAccountItem) => void;
   onOpenPayments: (acc: AdminAccountItem) => void;
   onOpenCheckins: (acc: AdminAccountItem) => void;
+  onOpenPro?: (acc: AdminAccountItem) => void;
   onClearFilters: () => void;
 }
 
@@ -58,6 +60,7 @@ export function AccountsTable({
   onOpenRedemptions,
   onOpenPayments,
   onOpenCheckins,
+  onOpenPro,
   onClearFilters,
 }: AccountsTableProps) {
   return (
@@ -340,6 +343,20 @@ export function AccountsTable({
                           <span className="sr-only">Lịch sử điểm danh</span>
                         </Button>
                       </AdminTooltip>
+
+                      {onOpenPro && (
+                        <AdminTooltip content="Quản lý gói PRO (Cấp / Gia hạn / Thu hồi)">
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            className="h-9 w-9 p-0 text-muted-foreground hover:text-purple-600 dark:hover:text-purple-400 hover:bg-purple-500/10 cursor-pointer"
+                            onClick={() => onOpenPro(acc)}
+                          >
+                            <BadgeCheck className="h-4 w-4" />
+                            <span className="sr-only">Quản lý gói PRO</span>
+                          </Button>
+                        </AdminTooltip>
+                      )}
                     </div>
                   </td>
                 </tr>
