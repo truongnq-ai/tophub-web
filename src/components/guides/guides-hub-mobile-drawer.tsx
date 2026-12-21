@@ -16,7 +16,7 @@ interface GuidesHubMobileDrawerProps {
 }
 
 export function GuidesHubMobileDrawer({
-  topics,
+  topics = [],
   activeSectionId,
   onSelectSection,
   locale,

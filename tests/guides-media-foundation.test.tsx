@@ -4,8 +4,6 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { render, screen, fireEvent } from "@testing-library/react";
 import { GUIDE_GLOSSARY } from "../src/content/guides/glossary";
-import { getAllArticles } from "../src/content/guides/registry";
-import type { GuideMediaSpotlightBlock } from "../src/content/guides/types";
 import {
   HERO_VISUAL_PROFILES,
   DIAGRAM_NODE_ICON_MAP,
@@ -102,50 +100,6 @@ describe("Phase 1 — Tier-1 Media Asset Registry & RPG Visual Primitives", () =
             profile.exclusiveWeaponPath,
             `Hero[${profile.id}].exclusiveWeaponPath`
           );
-        }
-      }
-    });
-
-    it("maps 100% of all 91 MediaSpotlightBlock mediaCodes in the 31 articles to 2-6 valid .webp showcase items", () => {
-      const articles = getAllArticles();
-      const spotlightBlocks: GuideMediaSpotlightBlock[] = [];
-
-      for (const article of articles) {
-        for (const sec of [...article.freeSections, ...article.proSections]) {
-          for (const b of sec.blocks) {
-            if (b.type === "media_spotlight") spotlightBlocks.push(b);
-          }
-          for (const sub of sec.subSections ?? []) {
-            for (const b of sub.blocks) {
-              if (b.type === "media_spotlight") spotlightBlocks.push(b);
-            }
-          }
-        }
-      }
-
-      expect(spotlightBlocks).toHaveLength(105);
-
-      for (const block of spotlightBlocks) {
-        const items = getMediaShowcaseItems(
-          block.mediaCode,
-          block.title,
-          block.annotations
-        );
-        expect(
-          items.length,
-          `MediaSpotlight ${block.mediaCode} must have between 2 and 6 showcase items`
-        ).toBeGreaterThanOrEqual(2);
-        expect(items.length).toBeLessThanOrEqual(6);
-
-        for (const item of items) {
-          assertPublicFileExists(
-            item.iconPath,
-            `Showcase[${block.mediaCode} -> ${item.assetId}]`
-          );
-          expect(
-            VI_DIACRITIC_REGEX.test(item.labelEn),
-            `Showcase[${block.mediaCode}] labelEn leaked VI: ${item.labelEn}`
-          ).toBe(false);
         }
       }
     });

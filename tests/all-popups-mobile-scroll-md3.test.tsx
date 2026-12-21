@@ -258,8 +258,21 @@ describe("Phase 2 — User-Facing Popups Mobile Scroll & MD3", () => {
 
     render(
       <GuidesHubMobileDrawer
-        categories={[]}
-        activeSectionId="sec-1"
+        topics={[
+          {
+            id: "topic-1",
+            slug: "getting-started",
+            icon_name: "Sprout",
+            sort_order: 1,
+            name_vi: "Nhập Môn",
+            name_en: "Getting Started",
+            desc_vi: "Hướng dẫn cơ bản",
+            desc_en: "Basics",
+            total_posts: 1,
+            posts: [],
+          },
+        ]}
+        activeSectionId="topic-getting-started"
         locale="vi"
       />
     );

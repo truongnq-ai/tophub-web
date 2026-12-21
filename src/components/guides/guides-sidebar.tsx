@@ -117,7 +117,7 @@ function SidebarBody({
         )}
       </div>
 
-      <CompactUidStatusPill locale={locale} />
+      <CompactUidStatusPill />
 
       <div className="relative">
         <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
