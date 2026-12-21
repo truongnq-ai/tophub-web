@@ -54,6 +54,11 @@ export function ConstructionLevelSelector({
   const progressEndPct = ((toLevel - 1) / Math.max(1, maxLevel - 1)) * 100;
 
   const milestones = React.useMemo(() => {
+    if (maxLevel <= 20) {
+      return [5, 10, 15, maxLevel].filter(
+        (m, i, arr) => m > 1 && m <= maxLevel && arr.indexOf(m) === i
+      );
+    }
     const base = [20, 30, 35, 40].filter((m) => m <= maxLevel && m > 1);
     if (maxLevel > 40) {
       if (maxLevel >= 55) base.push(55);
@@ -239,8 +244,8 @@ export function ConstructionLevelSelector({
             <span>
               {maxLevel > 40
                 ? isVi
-                  ? `Max Lv.${maxLevel} (HH8)`
-                  : `Max Lv.${maxLevel} (B8)`
+                  ? `Max Lv.${maxLevel} (HH${Math.ceil((maxLevel - 40) / 5)})`
+                  : `Max Lv.${maxLevel} (B${Math.ceil((maxLevel - 40) / 5)})`
                 : `Max Lv.${maxLevel}`}
             </span>
           </div>

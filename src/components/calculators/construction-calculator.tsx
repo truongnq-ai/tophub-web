@@ -3,19 +3,11 @@
 import React from "react";
 import { GameAssetFrame } from "@/components/guides/media/game-asset-frame";
 import {
-  CheckCircle2,
-  Clock,
   Hammer,
-  Handshake,
-  Info,
-  Layers,
   Minus,
   Plus,
   RotateCcw,
-  Search,
   Sparkles,
-  TrendingUp,
-  X,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type {
@@ -26,19 +18,16 @@ import type {
 } from "@/content/calculators/types";
 import {
   CONSTRUCTION_BUILDINGS,
-  CONSTRUCTION_GROUP_META,
   CONSTRUCTION_RESOURCE_META,
   DEFAULT_ALLIANCE_HELP_COUNT,
   DEFAULT_CONSTRUCTION_GLOBAL_BUFFS,
   DEFAULT_CONSTRUCTION_QUEUES,
   DIAMOND_ICON_PATH,
-  MAX_ALLIANCE_HELP_COUNT,
   PRESET_EXTRA_QUEUE_BUILDINGS,
   aggregateConstructionQueues,
   computeQueueUpgradePlan,
-  formatAttributeValue,
+  findBuildingById,
   formatBuildDuration,
-  formatBuildingLevelBadge,
   formatGameResourceCompact,
   type ConstructionBuildingGroupKey,
   type ConstructionGlobalBuffs,
@@ -46,11 +35,12 @@ import {
 } from "@/content/calculators/construction-data";
 import {
   CALC_MD3,
-  CalculatorStepperButton,
   CalculatorToolHeader,
 } from "./calculator-md3-primitives";
 import { CalculatorInfoPopover } from "./calculator-info-popover";
-import { ConstructionLevelSelector } from "./construction-level-selector";
+import { ConstructionBuildingPickerModal } from "./construction-building-picker-modal";
+import { ConstructionGlobalBuffsCard } from "./construction-global-buffs-card";
+import { ConstructionQueueCard } from "./construction-queue-card";
 
 export interface ConstructionCalculatorProps {
   readonly zone?: CalculatorZone;
@@ -147,7 +137,8 @@ export function ConstructionCalculator({
     prereqBuildingId: number,
     requiredLevel: number
   ): void => {
-    const safeTargetLv = Math.max(2, requiredLevel);
+    const targetMaxLevel = findBuildingById(prereqBuildingId)?.maxLevel ?? 80;
+    const safeTargetLv = Math.min(targetMaxLevel, Math.max(2, requiredLevel));
     const safeFromLv = Math.max(1, safeTargetLv - 1);
 
     setQueues((prev) => {
@@ -201,23 +192,30 @@ export function ConstructionCalculator({
     });
   };
 
-  const filteredPickerBuildings = React.useMemo(() => {
-    const q = pickerSearch.trim().toLowerCase();
-    return CONSTRUCTION_BUILDINGS.filter((b) => {
-      if (pickerGroupTab !== "all" && b.group !== pickerGroupTab) return false;
-      if (!q) return true;
-      return (
-        b.name.vi.toLowerCase().includes(q) ||
-        b.name.en.toLowerCase().includes(q) ||
-        String(b.id).includes(q)
-      );
-    });
-  }, [pickerGroupTab, pickerSearch]);
-
   const activePickerQueue = React.useMemo(
     () => queues.find((q) => q.queueId === activePickerQueueId) ?? null,
     [queues, activePickerQueueId]
   );
+
+  const handleSelectPickerBuilding = (buildingId: number): void => {
+    if (!activePickerQueue) return;
+    const selectedBuilding = findBuildingById(buildingId);
+    if (!selectedBuilding) return;
+    handleUpdateQueue(activePickerQueue.queueId, (prev) => {
+      const clampedFrom = Math.min(prev.fromLevel, selectedBuilding.maxLevel - 1);
+      const clampedTo = Math.min(
+        Math.max(clampedFrom + 1, prev.toLevel),
+        selectedBuilding.maxLevel
+      );
+      return {
+        ...prev,
+        buildingId,
+        fromLevel: clampedFrom,
+        toLevel: clampedTo,
+      };
+    });
+    setActivePickerQueueId(null);
+  };
 
   return (
     <div className="space-y-4 sm:space-y-5">
@@ -230,8 +228,8 @@ export function ConstructionCalculator({
             <CalculatorInfoPopover
               title={
                 isVi
-                  ? "Cơ Chế Thời Gian, Tài Nguyên & Bảng Tra Cứu 25 Công Trình"
-                  : "Construction Time, Resource Formulas & 25-Building Reference"
+                  ? `Cơ Chế Thời Gian, Tài Nguyên & Bảng Tra Cứu ${CONSTRUCTION_BUILDINGS.length} Công Trình`
+                  : `Construction Time, Resource Formulas & ${CONSTRUCTION_BUILDINGS.length}-Building Reference`
               }
               locale={locale}
               triggerLabel={isVi ? "Bảng tra cứu" : "Reference Guide"}
@@ -298,380 +296,11 @@ export function ConstructionCalculator({
       />
 
       {/* Section 1: Global Time Buffs (Popup i) */}
-      <section
-        data-testid="construction-global-buffs-card"
-        className={cn(CALC_MD3.surfaceCard, "space-y-4")}
-      >
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <span className="inline-flex h-8 w-8 items-center justify-center rounded-xl bg-amber-500/15 text-amber-600 dark:text-amber-400">
-              <Info className="h-4 w-4" aria-hidden="true" />
-            </span>
-            <div>
-              <h2 className={CALC_MD3.sectionTitle}>
-                {isVi
-                  ? "Thông Số Thời Gian & Đặc Quyền Xây Dựng (Popup chữ i)"
-                  : "Construction Time Buffs & Privileges (Info Popup i)"}
-              </h2>
-              <p className="text-xs font-sans text-muted-foreground">
-                {isVi
-                  ? "Áp dụng chung cho toàn bộ các đội xây dựng bên dưới"
-                  : "Applied globally across all active construction queues below"}
-              </p>
-            </div>
-          </div>
-        </div>
-
-        {/* 4 Global Buff Controls */}
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-5">
-          {/* 1. Free Build Time */}
-          <div
-            className={cn(
-              CALC_MD3.tonalGroup,
-              "flex flex-col justify-between gap-2.5 bg-slate-50/90 dark:bg-slate-800/50 ring-1 ring-slate-200/80 dark:ring-slate-700/60"
-            )}
-          >
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-xs font-sans font-bold text-muted-foreground">
-                {isVi ? "Thời gian miễn phí" : "Free Build Time"}
-              </span>
-              <span className="rounded-md bg-amber-500/15 px-2 py-0.5 font-mono text-xs font-bold text-amber-700 dark:text-amber-300">
-                {buffs.freeMinutes}m
-              </span>
-            </div>
-            <div className="flex items-center justify-between gap-2">
-              <CalculatorStepperButton
-                direction="decrease"
-                testId="buff-free-minutes-decrease"
-                ariaLabel={isVi ? "Giảm thời gian miễn phí" : "Decrease free time"}
-                disabled={buffs.freeMinutes <= 0}
-                onClick={() =>
-                  setBuffs((prev) => ({
-                    ...prev,
-                    freeMinutes: Math.max(0, prev.freeMinutes - 1),
-                  }))
-                }
-              />
-              <div className="flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-card px-3 h-11 min-h-[44px]">
-                <input
-                  type="number"
-                  min={0}
-                  max={1440}
-                  value={buffs.freeMinutes}
-                  aria-label={isVi ? "Thời gian miễn phí (phút)" : "Free build time (minutes)"}
-                  onChange={(e) =>
-                    setBuffs((prev) => ({
-                      ...prev,
-                      freeMinutes: Math.max(
-                        0,
-                        Math.min(1440, Math.floor(Number(e.target.value) || 0))
-                      ),
-                    }))
-                  }
-                  className="w-16 bg-transparent text-center font-mono text-base font-black text-foreground focus:outline-none"
-                />
-                <span className="text-xs font-sans font-semibold text-muted-foreground">
-                  {isVi ? "phút" : "min"}
-                </span>
-              </div>
-              <CalculatorStepperButton
-                direction="increase"
-                testId="buff-free-minutes-increase"
-                ariaLabel={isVi ? "Tăng thời gian miễn phí" : "Increase free time"}
-                onClick={() =>
-                  setBuffs((prev) => ({
-                    ...prev,
-                    freeMinutes: Math.min(1440, prev.freeMinutes + 1),
-                  }))
-                }
-              />
-            </div>
-          </div>
-
-          {/* 2. Privilege Free Build Time */}
-          <div
-            className={cn(
-              CALC_MD3.tonalGroup,
-              "flex flex-col justify-between gap-2.5 bg-slate-50/90 dark:bg-slate-800/50 ring-1 ring-slate-200/80 dark:ring-slate-700/60"
-            )}
-          >
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-xs font-sans font-bold text-muted-foreground">
-                {isVi ? "Đặc Quyền Xây Dựng Miễn Phí" : "Privilege Free Build Time"}
-              </span>
-              <span className="rounded-md bg-amber-500/15 px-2 py-0.5 font-mono text-xs font-bold text-amber-700 dark:text-amber-300">
-                {buffs.privilegeMinutes}m
-              </span>
-            </div>
-            <div className="flex items-center justify-between gap-2">
-              <CalculatorStepperButton
-                direction="decrease"
-                testId="buff-privilege-minutes-decrease"
-                ariaLabel={
-                  isVi ? "Giảm đặc quyền miễn phí" : "Decrease privilege free time"
-                }
-                disabled={buffs.privilegeMinutes <= 0}
-                onClick={() =>
-                  setBuffs((prev) => ({
-                    ...prev,
-                    privilegeMinutes: Math.max(0, prev.privilegeMinutes - 5),
-                  }))
-                }
-              />
-              <div className="flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-card px-3 h-11 min-h-[44px]">
-                <input
-                  type="number"
-                  min={0}
-                  max={1440}
-                  value={buffs.privilegeMinutes}
-                  aria-label={
-                    isVi
-                      ? "Đặc quyền xây dựng miễn phí (phút)"
-                      : "Privilege free build time (minutes)"
-                  }
-                  onChange={(e) =>
-                    setBuffs((prev) => ({
-                      ...prev,
-                      privilegeMinutes: Math.max(
-                        0,
-                        Math.min(1440, Math.floor(Number(e.target.value) || 0))
-                      ),
-                    }))
-                  }
-                  className="w-16 bg-transparent text-center font-mono text-base font-black text-foreground focus:outline-none"
-                />
-                <span className="text-xs font-sans font-semibold text-muted-foreground">
-                  {isVi ? "phút" : "min"}
-                </span>
-              </div>
-              <CalculatorStepperButton
-                direction="increase"
-                testId="buff-privilege-minutes-increase"
-                ariaLabel={
-                  isVi ? "Tăng đặc quyền miễn phí" : "Increase privilege free time"
-                }
-                onClick={() =>
-                  setBuffs((prev) => ({
-                    ...prev,
-                    privilegeMinutes: Math.min(1440, prev.privilegeMinutes + 5),
-                  }))
-                }
-              />
-            </div>
-          </div>
-
-          {/* 3. Construction Speed Bonus (%) */}
-          <div
-            className={cn(
-              CALC_MD3.tonalGroup,
-              "flex flex-col justify-between gap-2.5 bg-slate-50/90 dark:bg-slate-800/50 ring-1 ring-slate-200/80 dark:ring-slate-700/60"
-            )}
-          >
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-xs font-sans font-bold text-muted-foreground">
-                {isVi ? "Bonus tốc độ" : "Construction Speed Bonus"}
-              </span>
-              <span className="rounded-md bg-emerald-500/15 px-2 py-0.5 font-mono text-xs font-bold text-emerald-700 dark:text-emerald-300">
-                +{buffs.speedBonusPct}%
-              </span>
-            </div>
-            <div className="flex items-center justify-between gap-2">
-              <CalculatorStepperButton
-                direction="decrease"
-                testId="buff-speed-bonus-decrease"
-                ariaLabel={isVi ? "Giảm bonus tốc độ" : "Decrease speed bonus"}
-                disabled={buffs.speedBonusPct <= 0}
-                onClick={() =>
-                  setBuffs((prev) => ({
-                    ...prev,
-                    speedBonusPct: Math.max(0, prev.speedBonusPct - 5),
-                  }))
-                }
-              />
-              <div className="flex flex-1 items-center justify-center gap-1 rounded-xl bg-card px-3 h-11 min-h-[44px]">
-                <input
-                  type="number"
-                  min={0}
-                  max={2000}
-                  value={buffs.speedBonusPct}
-                  aria-label={isVi ? "Bonus tốc độ (%)" : "Speed bonus (%)"}
-                  onChange={(e) =>
-                    setBuffs((prev) => ({
-                      ...prev,
-                      speedBonusPct: Math.max(
-                        0,
-                        Math.min(2000, Math.floor(Number(e.target.value) || 0))
-                      ),
-                    }))
-                  }
-                  className="w-16 bg-transparent text-center font-mono text-base font-black text-foreground focus:outline-none"
-                />
-                <span className="font-mono text-sm font-bold text-muted-foreground">
-                  %
-                </span>
-              </div>
-              <CalculatorStepperButton
-                direction="increase"
-                testId="buff-speed-bonus-increase"
-                ariaLabel={isVi ? "Tăng bonus tốc độ" : "Increase speed bonus"}
-                onClick={() =>
-                  setBuffs((prev) => ({
-                    ...prev,
-                    speedBonusPct: Math.min(2000, prev.speedBonusPct + 5),
-                  }))
-                }
-              />
-            </div>
-          </div>
-
-          {/* 4. Resource Cost Reduction (%) */}
-          <div
-            className={cn(
-              CALC_MD3.tonalGroup,
-              "flex flex-col justify-between gap-2.5 bg-slate-50/90 dark:bg-slate-800/50 ring-1 ring-slate-200/80 dark:ring-slate-700/60"
-            )}
-          >
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-xs font-sans font-bold text-muted-foreground">
-                {isVi ? "Giảm chi phí tài nguyên XD" : "Resource Cost Reduction"}
-              </span>
-              <span className="rounded-md bg-sky-500/15 px-2 py-0.5 font-mono text-xs font-bold text-sky-700 dark:text-sky-300">
-                -{buffs.costReductionPct}%
-              </span>
-            </div>
-            <div className="flex items-center justify-between gap-2">
-              <CalculatorStepperButton
-                direction="decrease"
-                testId="buff-cost-reduction-decrease"
-                ariaLabel={isVi ? "Giảm % tiết kiệm tài nguyên" : "Decrease cost reduction"}
-                disabled={buffs.costReductionPct <= 0}
-                onClick={() =>
-                  setBuffs((prev) => ({
-                    ...prev,
-                    costReductionPct: Math.max(0, prev.costReductionPct - 1),
-                  }))
-                }
-              />
-              <div className="flex flex-1 items-center justify-center gap-1 rounded-xl bg-card px-3 h-11 min-h-[44px]">
-                <input
-                  type="number"
-                  min={0}
-                  max={80}
-                  value={buffs.costReductionPct}
-                  aria-label={
-                    isVi ? "Giảm chi phí tài nguyên (%)" : "Cost reduction (%)"
-                  }
-                  onChange={(e) =>
-                    setBuffs((prev) => ({
-                      ...prev,
-                      costReductionPct: Math.max(
-                        0,
-                        Math.min(80, Math.floor(Number(e.target.value) || 0))
-                      ),
-                    }))
-                  }
-                  className="w-16 bg-transparent text-center font-mono text-base font-black text-foreground focus:outline-none"
-                />
-                <span className="font-mono text-sm font-bold text-muted-foreground">
-                  %
-                </span>
-              </div>
-              <CalculatorStepperButton
-                direction="increase"
-                testId="buff-cost-reduction-increase"
-                ariaLabel={isVi ? "Tăng % tiết kiệm tài nguyên" : "Increase cost reduction"}
-                onClick={() =>
-                  setBuffs((prev) => ({
-                    ...prev,
-                    costReductionPct: Math.min(80, prev.costReductionPct + 1),
-                  }))
-                }
-              />
-            </div>
-          </div>
-
-          {/* 5. Alliance Help Count */}
-          <div
-            className={cn(
-              CALC_MD3.tonalGroup,
-              "flex flex-col justify-between gap-2.5 bg-slate-50/90 dark:bg-slate-800/50 ring-1 ring-slate-200/80 dark:ring-slate-700/60"
-            )}
-          >
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-xs font-sans font-bold text-muted-foreground">
-                {isVi ? "Số lượng trợ giúp" : "Alliance Helps"}
-              </span>
-              <span className="rounded-md bg-teal-500/15 px-2 py-0.5 font-mono text-xs font-bold text-teal-700 dark:text-teal-300">
-                {activeHelpCount}/{activeHelpCount}
-              </span>
-            </div>
-            <div className="flex items-center justify-between gap-2">
-              <CalculatorStepperButton
-                direction="decrease"
-                testId="buff-help-count-decrease"
-                ariaLabel={
-                  isVi ? "Giảm số lượng trợ giúp" : "Decrease alliance helps"
-                }
-                disabled={activeHelpCount <= 0}
-                onClick={() =>
-                  setBuffs((prev) => ({
-                    ...prev,
-                    helpCount: Math.max(
-                      0,
-                      (prev.helpCount ?? DEFAULT_ALLIANCE_HELP_COUNT) - 1
-                    ),
-                  }))
-                }
-              />
-              <div className="flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-card px-3 h-11 min-h-[44px]">
-                <input
-                  type="number"
-                  min={0}
-                  max={MAX_ALLIANCE_HELP_COUNT}
-                  data-testid="buff-help-count-input"
-                  value={activeHelpCount}
-                  aria-label={
-                    isVi ? "Số lượng trợ giúp (lượt)" : "Alliance helps (count)"
-                  }
-                  onChange={(e) =>
-                    setBuffs((prev) => ({
-                      ...prev,
-                      helpCount: Math.max(
-                        0,
-                        Math.min(
-                          MAX_ALLIANCE_HELP_COUNT,
-                          Math.floor(Number(e.target.value) || 0)
-                        )
-                      ),
-                    }))
-                  }
-                  className="w-16 bg-transparent text-center font-mono text-base font-black text-foreground focus:outline-none"
-                />
-                <span className="text-xs font-sans font-semibold text-muted-foreground">
-                  {isVi ? "lượt" : "helps"}
-                </span>
-              </div>
-              <CalculatorStepperButton
-                direction="increase"
-                testId="buff-help-count-increase"
-                ariaLabel={
-                  isVi ? "Tăng số lượng trợ giúp" : "Increase alliance helps"
-                }
-                disabled={activeHelpCount >= MAX_ALLIANCE_HELP_COUNT}
-                  onClick={() =>
-                    setBuffs((prev) => ({
-                      ...prev,
-                      helpCount: Math.min(
-                        MAX_ALLIANCE_HELP_COUNT,
-                        (prev.helpCount ?? DEFAULT_ALLIANCE_HELP_COUNT) + 1
-                      ),
-                    }))
-                  }
-                />
-              </div>
-            </div>
-          </div>
-        </section>
+      <ConstructionGlobalBuffsCard
+        buffs={buffs}
+        locale={locale}
+        onChangeBuffs={setBuffs}
+      />
 
       {/* Section 2: Queue Count Control Bar */}
       <div className="flex flex-wrap items-center justify-between gap-3 px-1">
@@ -730,457 +359,26 @@ export function ConstructionCalculator({
 
       {/* Section 3: Horizontal Full-Width Construction Queue Cards */}
       <div className="space-y-4">
-        {queuePlans.map((plan, idx) => {
-          const queueState = queues[idx]!;
-          const groupInfo = CONSTRUCTION_GROUP_META[plan.building.group];
-          const isCastle = plan.building.id === 117;
-
-          return (
-            <section
-              key={plan.queueId}
-              data-testid="construction-queue-card"
-              className={cn(CALC_MD3.surfaceCard, "space-y-3.5")}
-            >
-              {/* Queue Header Bar */}
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/60 pb-2.5">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="inline-flex items-center gap-1.5 rounded-lg bg-amber-500/15 px-2.5 py-1 text-xs font-sans font-black text-amber-700 dark:text-amber-300">
-                    <Hammer className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>
-                      {isVi ? `ĐỘI XÂY #${idx + 1}` : `QUEUE #${idx + 1}`}
-                    </span>
-                  </span>
-                  <span className="text-sm font-heading font-bold text-foreground">
-                    {plan.building.name[locale]}
-                  </span>
-                  <span className="rounded-md bg-muted px-2 py-0.5 text-xs font-sans font-semibold text-muted-foreground">
-                    {groupInfo.badge[locale]}
-                  </span>
-                </div>
-
-                <div className="flex items-center gap-2">
-                  {isCastle ? (
-                    <button
-                      type="button"
-                      onClick={() =>
-                        handleUpdateQueue(plan.queueId, (prev) => ({
-                          ...prev,
-                          useNewServerPrerequisites: !prev.useNewServerPrerequisites,
-                        }))
-                      }
-                      className="inline-flex min-h-[44px] items-center rounded-xl bg-muted/60 px-3 text-xs font-sans font-semibold text-muted-foreground hover:bg-muted hover:text-foreground cursor-pointer"
-                    >
-                      {queueState.useNewServerPrerequisites
-                        ? isVi
-                          ? "Điều kiện: Server Mới (Tường Thành)"
-                          : "Prereq: New Server (City Wall)"
-                        : isVi
-                        ? "Điều kiện: Chuẩn (Hội Thương Nhân)"
-                        : "Prereq: Standard (Guild)"}
-                    </button>
-                  ) : null}
-
-                  {queues.length > MIN_QUEUES ? (
-                    <button
-                      type="button"
-                      aria-label={
-                        isVi
-                          ? `Xóa Đội Xây #${idx + 1}`
-                          : `Remove Queue #${idx + 1}`
-                      }
-                      onClick={() => handleRemoveQueue(plan.queueId)}
-                      className={cn(
-                        CALC_MD3.iconButton,
-                        "bg-muted/50 text-muted-foreground hover:bg-red-500/15 hover:text-red-500"
-                      )}
-                    >
-                      <X className="h-4 w-4" aria-hidden="true" />
-                    </button>
-                  ) : null}
-                </div>
-              </div>
-
-              {/* 4-Column Desktop Grid + Bottom Slider under Columns 2-3-4 */}
-              <div className="grid grid-cols-1 gap-3.5 md:grid-cols-6 lg:grid-cols-12">
-                {/* CỘT 1: Avatar & Thông tin về công trình (Spans 2 rows on Desktop lg:row-span-2) */}
-                <div
-                  className={cn(
-                    CALC_MD3.tonalGroup,
-                    "flex flex-col justify-between gap-3 md:col-span-6 lg:col-span-3 lg:row-span-2 bg-slate-50/90 dark:bg-slate-800/50 ring-1 ring-slate-200/80 dark:ring-slate-700/60"
-                  )}
-                >
-                  <div className="space-y-3">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-xs font-sans font-bold uppercase tracking-wide text-muted-foreground">
-                        {isVi ? "Công trình" : "Building"}
-                      </span>
-                      <span className="rounded-md bg-amber-500/15 px-2 py-0.5 text-xs font-sans font-bold text-amber-700 dark:text-amber-300">
-                        Max Lv.{plan.building.maxLevel}
-                      </span>
-                    </div>
-
-                    {/* Building Avatar + Level Pill */}
-                    <div className="flex items-center gap-3.5">
-                      <div className="relative inline-flex shrink-0 items-center justify-center">
-                        <GameAssetFrame
-                          src={plan.building.icon}
-                          alt={plan.building.name[locale]}
-                          rarity={plan.toLevel > 40 ? "mythic" : "legendary"}
-                          size="xl"
-                          shape="item"
-                        />
-                        <span className="absolute -bottom-1.5 inset-x-1.5 z-20 rounded-md bg-slate-900/90 px-1.5 py-0.5 text-center font-mono text-xs font-black text-amber-300">
-                          Lv.{plan.fromLevel}
-                        </span>
-                      </div>
-
-                      <div className="min-w-0 flex-1 space-y-1">
-                        <h3 className="text-base sm:text-lg font-heading font-black text-foreground leading-snug">
-                          {plan.building.name[locale]}
-                        </h3>
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          <span className="rounded-lg bg-emerald-500/15 px-2.5 py-0.5 text-xs font-sans font-black text-emerald-700 dark:text-emerald-300">
-                            {formatBuildingLevelBadge(plan.fromLevel, locale)} ➔{" "}
-                            {formatBuildingLevelBadge(plan.toLevel, locale)}
-                          </span>
-                        </div>
-                        <p className="text-xs font-sans text-muted-foreground line-clamp-2">
-                          {plan.building.description[locale]}
-                        </p>
-                      </div>
-                    </div>
-                  </div>
-
-                  <button
-                    type="button"
-                    data-testid={`queue-${idx + 1}-change-building-btn`}
-                    onClick={() => {
-                      setActivePickerQueueId(plan.queueId);
-                      setPickerSearch("");
-                    }}
-                    className={cn(
-                      CALC_MD3.chipButton,
-                      "w-full bg-amber-500/15 text-amber-800 hover:bg-amber-500/25 dark:text-amber-300 font-bold"
-                    )}
-                  >
-                    <Layers className="h-4 w-4" aria-hidden="true" />
-                    <span>
-                      {isVi
-                        ? "Đổi công trình (25 Công trình)"
-                        : "Switch Building (25 Buildings)"}
-                    </span>
-                  </button>
-                </div>
-
-                {/* CỘT 2: Thông tin Uy Thế và các thuộc tính cộng thêm (giống như hình) */}
-                <div
-                  className={cn(
-                    CALC_MD3.tonalGroup,
-                    "flex flex-col gap-2.5 md:col-span-2 lg:col-span-3 bg-slate-50/90 dark:bg-slate-800/50 ring-1 ring-slate-200/80 dark:ring-slate-700/60"
-                  )}
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-sans font-bold uppercase tracking-wide text-muted-foreground">
-                      {isVi
-                        ? "Uy Thế & Thuộc Tính"
-                        : "Power & Attributes"}
-                    </span>
-                    <TrendingUp
-                      className="h-4 w-4 text-emerald-500"
-                      aria-hidden="true"
-                    />
-                  </div>
-
-                  {/* Uy Thế Card (Matches Screenshot Top-Left Pill) */}
-                  <div className="rounded-xl bg-card p-3 ring-1 ring-slate-200/70 dark:ring-slate-700/60">
-                    <div className="text-xs font-sans font-semibold text-muted-foreground">
-                      {isVi ? "Uy Thế" : "Power (Might)"}
-                    </div>
-                    <div className="mt-1 flex flex-wrap items-baseline gap-1.5">
-                      <span className="font-mono text-lg font-black tabular-nums text-amber-900 dark:text-amber-200">
-                        {plan.currentFightforce.toLocaleString("en-US")}
-                      </span>
-                      {plan.deltaFightforce > 0 ? (
-                        <span className="font-mono text-base font-black tabular-nums text-emerald-600 dark:text-emerald-400">
-                          +{plan.deltaFightforce.toLocaleString("en-US")}
-                        </span>
-                      ) : null}
-                    </div>
-                  </div>
-
-                  {/* Bonus Attributes Cards (Matches Screenshot Attribute Pills) */}
-                  <div className="space-y-2">
-                    {plan.attributeGains.map((attr) => (
-                      <div
-                        key={attr.attrId}
-                        className="rounded-xl bg-card p-3 ring-1 ring-slate-200/70 dark:ring-slate-700/60"
-                      >
-                        <div className="text-xs font-sans font-semibold text-muted-foreground leading-snug">
-                          {attr.label[locale]}
-                        </div>
-                        <div className="mt-1 flex flex-wrap items-baseline gap-1.5">
-                          <span className="font-mono text-base font-black tabular-nums text-amber-900 dark:text-amber-200">
-                            {formatAttributeValue(
-                              attr.currentValue,
-                              attr.isPercent
-                            )}
-                          </span>
-                          {attr.deltaValue > 0 ? (
-                            <span className="font-mono text-sm font-black tabular-nums text-emerald-600 dark:text-emerald-400">
-                              +
-                              {formatAttributeValue(
-                                attr.deltaValue,
-                                attr.isPercent
-                              )}
-                            </span>
-                          ) : (
-                            <span className="text-xs font-sans text-muted-foreground">
-                              ({isVi ? "Giữ nguyên" : "Unchanged"})
-                            </span>
-                          )}
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-
-                {/* CỘT 3: Điều kiện công trình trước đó & Thông tin tài nguyên */}
-                <div
-                  className={cn(
-                    CALC_MD3.tonalGroup,
-                    "flex flex-col gap-2.5 md:col-span-2 lg:col-span-3 bg-slate-50/90 dark:bg-slate-800/50 ring-1 ring-slate-200/80 dark:ring-slate-700/60"
-                  )}
-                >
-                  <div className="flex items-center justify-between rounded-lg bg-amber-500/15 px-3 py-1.5">
-                    <span className="text-xs font-sans font-black uppercase tracking-wide text-amber-900 dark:text-amber-200">
-                      {isVi ? "Điều Kiện" : "Requirements"}
-                    </span>
-                    {buffs.costReductionPct > 0 ? (
-                      <span className="font-mono text-xs font-bold text-amber-700 dark:text-amber-300">
-                        -{buffs.costReductionPct}%
-                      </span>
-                    ) : null}
-                  </div>
-
-                  <div className="divide-y divide-border/60 rounded-xl bg-card px-3 py-1 ring-1 ring-slate-200/70 dark:ring-slate-700/60">
-                    {/* Prerequisite Buildings */}
-                    {plan.prerequisites.length > 0 ? (
-                      plan.prerequisites.map((pre) => (
-                        <div
-                          key={`${pre.buildingId}-${pre.requiredLevel}`}
-                          className="flex items-center justify-between gap-2 py-2"
-                        >
-                          <div className="flex min-w-0 items-center gap-2">
-                            <GameAssetFrame
-                              src={pre.buildingIcon}
-                              alt={pre.buildingName[locale]}
-                              rarity="legendary"
-                              size="sm"
-                              shape="item"
-                              showFactionBadge={false}
-                            />
-                            <span className="text-xs sm:text-sm font-sans font-bold text-red-600 dark:text-red-400 leading-tight">
-                              {isVi
-                                ? `${pre.buildingName.vi} cấp ${pre.requiredLevel}`
-                                : `${pre.buildingName.en} Lv.${pre.requiredLevel}`}
-                            </span>
-                          </div>
-                          <button
-                            type="button"
-                            onClick={() =>
-                              handleJumpToPrerequisite(
-                                idx,
-                                pre.buildingId,
-                                pre.requiredLevel
-                              )
-                            }
-                            className="inline-flex min-h-[44px] shrink-0 items-center justify-center rounded-xl bg-sky-500 px-3 text-xs font-sans font-black text-white shadow-sm hover:bg-sky-400 cursor-pointer"
-                            title={
-                              isVi
-                                ? "Đẩy công trình điều kiện này sang Đội Xây tiếp theo"
-                                : "Assign this prerequisite building to the next queue"
-                            }
-                          >
-                            {isVi ? "Đến" : "Go"}
-                          </button>
-                        </div>
-                      ))
-                    ) : (
-                      <div className="flex items-center justify-between gap-2 py-2.5">
-                        <span className="text-xs font-sans text-muted-foreground">
-                          {isVi
-                            ? "Không yêu cầu công trình phụ"
-                            : "No prerequisite buildings required"}
-                        </span>
-                        <CheckCircle2
-                          className="h-5 w-5 text-emerald-500 shrink-0"
-                          aria-hidden="true"
-                        />
-                      </div>
-                    )}
-
-                    {/* Resource Rows (Timber, Ruby, Stone, Dragon Essence) */}
-                    {plan.resourceStatuses.map((res) => (
-                      <div
-                        key={res.key}
-                        className="flex items-center justify-between gap-2 py-2.5"
-                      >
-                        <div className="flex min-w-0 items-center gap-2">
-                          <GameAssetFrame
-                            src={res.icon}
-                            alt={res.label[locale]}
-                            rarity={res.key === "dragonEssence" ? "legendary" : "rare"}
-                            size="sm"
-                            shape="item"
-                            showFactionBadge={false}
-                          />
-                          <span className="text-xs sm:text-sm font-sans font-bold text-foreground">
-                            {res.label[locale]}
-                          </span>
-                        </div>
-
-                        <div className="text-right">
-                          <div className="font-mono text-sm sm:text-base font-black tabular-nums text-amber-900 dark:text-amber-200">
-                            {formatGameResourceCompact(res.required)}
-                          </div>
-                          {res.required >= 10_000 ? (
-                            <div className="font-mono text-xs tabular-nums text-muted-foreground">
-                              {res.required.toLocaleString("en-US")}
-                            </div>
-                          ) : null}
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-
-                {/* CỘT 4: Thời gian thực hiện & Kim cương Nâng Cấp Ngay */}
-                <div
-                  className={cn(
-                    CALC_MD3.tonalGroup,
-                    "flex flex-col justify-between gap-2.5 md:col-span-2 lg:col-span-3 bg-slate-50/90 dark:bg-slate-800/50 ring-1 ring-slate-200/80 dark:ring-slate-700/60"
-                  )}
-                >
-                  <div className="space-y-2.5">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-xs font-sans font-bold uppercase tracking-wide text-muted-foreground">
-                        {isVi ? "Thời Gian" : "Build Time"}
-                      </span>
-                      <Clock
-                        className="h-4 w-4 text-sky-500"
-                        aria-hidden="true"
-                      />
-                    </div>
-
-                    {/* Blue "Thời gian thực tế" Card matching Screenshot */}
-                    <div className="rounded-xl bg-gradient-to-b from-sky-500 to-sky-600 p-3 text-white shadow-sm">
-                      <div className="text-center text-xs font-sans font-black uppercase tracking-wider opacity-95">
-                        {isVi ? "Thời gian thực tế" : "Effective Time"}
-                      </div>
-                      <div
-                        data-testid={`queue-${idx + 1}-effective-time`}
-                        className="mt-1 flex items-center justify-center gap-1.5 text-base sm:text-lg font-sans font-black tabular-nums"
-                      >
-                        <Clock className="h-4 w-4 shrink-0" aria-hidden="true" />
-                        <span>
-                          {formatBuildDuration(plan.effectiveTimeSeconds, locale)}
-                        </span>
-                      </div>
-                    </div>
-
-                    {/* Teal "Sau trợ giúp N/N" Card (Between Effective Time and Original Time) */}
-                    <div className="rounded-xl bg-gradient-to-b from-teal-500 to-cyan-600 p-3 text-white shadow-sm">
-                      <div className="text-center text-xs font-sans font-black uppercase tracking-wider opacity-95">
-                        {isVi
-                          ? `Sau trợ giúp ${activeHelpCount}/${activeHelpCount}`
-                          : `After Help ${activeHelpCount}/${activeHelpCount}`}
-                      </div>
-                      <div
-                        data-testid={`queue-${idx + 1}-helped-time`}
-                        className="mt-1 flex items-center justify-center gap-1.5 text-base sm:text-lg font-sans font-black tabular-nums"
-                      >
-                        <Handshake className="h-4 w-4 shrink-0" aria-hidden="true" />
-                        <span>
-                          {formatBuildDuration(plan.helpedTimeSeconds, locale)}
-                        </span>
-                      </div>
-                    </div>
-
-                    {/* Green "Nâng Cấp Ngay" Diamond Card matching Screenshot */}
-                    <div className="rounded-xl bg-gradient-to-b from-lime-500 to-emerald-600 p-3 text-white shadow-sm">
-                      <div className="text-center text-xs font-sans font-black uppercase tracking-wider opacity-95">
-                        {isVi ? "Nâng Cấp Ngay" : "Instant Upgrade"}
-                      </div>
-                      <div
-                        data-testid={`queue-${idx + 1}-instant-diamonds`}
-                        className="mt-1 flex items-center justify-center gap-1.5 font-mono text-base sm:text-lg font-black tabular-nums"
-                      >
-                        <GameAssetFrame
-                          src={DIAMOND_ICON_PATH}
-                          alt="Diamond"
-                          rarity="legendary"
-                          size="xs"
-                          shape="item"
-                          showFactionBadge={false}
-                        />
-                        <span>{plan.instantDiamonds.toLocaleString("en-US")}</span>
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Base Time & Speedup Breakdown Footer */}
-                  <div className="rounded-xl bg-card p-2.5 text-xs font-sans ring-1 ring-slate-200/70 dark:ring-slate-700/60 space-y-1">
-                    <div className="flex items-center justify-between gap-1 text-muted-foreground">
-                      <span>
-                        {isVi ? "Thời gian ban đầu:" : "Original Time:"}
-                      </span>
-                      <span
-                        data-testid={`queue-${idx + 1}-base-time`}
-                        className="font-sans font-bold tabular-nums text-foreground"
-                      >
-                        {formatBuildDuration(plan.baseTimeSeconds, locale)}
-                      </span>
-                    </div>
-                    <div className="flex items-center justify-between gap-1 text-emerald-600 dark:text-emerald-400">
-                      <span>{isVi ? "Đã rút ngắn:" : "Time Saved:"}</span>
-                      <span className="font-sans font-bold tabular-nums">
-                        -{formatBuildDuration(plan.savedTimeSeconds, locale)}
-                      </span>
-                    </div>
-                  </div>
-                </div>
-
-                {/* HÀNG DƯỚI CỘT 2–3–4: Thanh kéo Level từ 1 đến Max */}
-                <div className="md:col-span-6 lg:col-span-9 lg:col-start-4">
-                  <ConstructionLevelSelector
-                    queueIndex={idx + 1}
-                    maxLevel={plan.building.maxLevel}
-                    fromLevel={plan.fromLevel}
-                    toLevel={plan.toLevel}
-                    multiplyBrillianceSubSteps={
-                      queueState.multiplyBrillianceSubSteps
-                    }
-                    locale={locale}
-                    onChangeRange={(nextFrom, nextTo) =>
-                      handleUpdateQueue(plan.queueId, (prev) => ({
-                        ...prev,
-                        fromLevel: nextFrom,
-                        toLevel: nextTo,
-                      }))
-                    }
-                    onToggleBrillianceSubSteps={() =>
-                      handleUpdateQueue(plan.queueId, (prev) => ({
-                        ...prev,
-                        multiplyBrillianceSubSteps:
-                          !prev.multiplyBrillianceSubSteps,
-                      }))
-                    }
-                  />
-                </div>
-              </div>
-            </section>
-          );
-        })}
+        {queuePlans.map((plan, idx) => (
+          <ConstructionQueueCard
+            key={plan.queueId}
+            queue={queues[idx]!}
+            queueIndex={idx}
+            plan={plan}
+            locale={locale}
+            helpCount={activeHelpCount}
+            costReductionPct={buffs.costReductionPct}
+            totalBuildingsCount={CONSTRUCTION_BUILDINGS.length}
+            canRemove={queues.length > MIN_QUEUES}
+            onOpenPicker={(queueId) => {
+              setActivePickerQueueId(queueId);
+              setPickerSearch("");
+            }}
+            onUpdateQueue={handleUpdateQueue}
+            onRemoveQueue={(queueId) => handleRemoveQueue(queueId)}
+            onJumpToPrerequisite={handleJumpToPrerequisite}
+          />
+        ))}
       </div>
 
       {/* Section 4: Global Multi-Queue Summary Bar */}
@@ -1357,168 +555,58 @@ export function ConstructionCalculator({
             </div>
           </div>
         </div>
-      </section>
 
-      {/* Building Selector Overlay Modal */}
-      {activePickerQueue ? (
-        <div
-          data-md3-overlay="true"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-3 sm:p-4 backdrop-blur-sm"
-          onClick={() => setActivePickerQueueId(null)}
-        >
+        {globalSummary.totalExtraCosts.length > 0 ? (
           <div
             className={cn(
-              CALC_MD3.overlayCard,
-              "w-full max-w-3xl max-h-[85vh] flex flex-col gap-3.5 overflow-hidden"
+              CALC_MD3.tonalGroup,
+              "space-y-2 bg-slate-50/90 dark:bg-slate-800/50 ring-1 ring-slate-200/80 dark:ring-slate-700/60"
             )}
-            onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-center justify-between gap-2 border-b border-border/60 pb-2.5">
-              <div>
-                <h3 className="text-base sm:text-lg font-heading font-black text-foreground">
-                  {isVi
-                    ? "Chọn Công Trình Thành Chính (25 Công Trình)"
-                    : "Select Main City Building (25 Buildings)"}
-                </h3>
-                <p className="text-xs font-sans text-muted-foreground">
-                  {isVi
-                    ? "Dữ liệu trích xuất nguyên bản từ bảng citybuilding_lvup_new"
-                    : "Authentic stats and costs from citybuilding_lvup_new"}
-                </p>
-              </div>
-              <button
-                type="button"
-                aria-label={isVi ? "Đóng bảng chọn" : "Close picker"}
-                onClick={() => setActivePickerQueueId(null)}
-                className={cn(
-                  CALC_MD3.iconButton,
-                  "bg-muted/60 text-foreground hover:bg-muted"
-                )}
-              >
-                <X className="h-5 w-5" aria-hidden="true" />
-              </button>
+            <div className="text-xs font-sans font-bold uppercase tracking-wide text-muted-foreground">
+              {isVi
+                ? "Tổng Vật Phẩm Đặc Biệt Cần"
+                : "Total Special Materials Required"}
             </div>
-
-            {/* Search & Group Filter Tabs */}
-            <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center">
-              <div className="relative flex-1">
-                <Search
-                  className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground"
-                  aria-hidden="true"
-                />
-                <input
-                  type="text"
-                  value={pickerSearch}
-                  placeholder={
-                    isVi
-                      ? "Tìm tên công trình (VD: Pháo Đài, Quán Rượu, Viện Nghiên Cứu)..."
-                      : "Search building name (e.g. Castle, Tavern, Research)..."
-                  }
-                  onChange={(e) => setPickerSearch(e.target.value)}
-                  className="h-11 min-h-[44px] w-full rounded-xl bg-muted/50 pl-9 pr-3 text-base font-sans text-foreground focus:outline-none focus:ring-2 focus:ring-amber-500/40"
-                />
-              </div>
-
-              <div className="flex flex-wrap items-center gap-1.5">
-                {(
-                  [
-                    {
-                      key: "all",
-                      label: isVi ? "Tất cả (25)" : "All (25)",
-                    },
-                    {
-                      key: "core",
-                      label: isVi ? "Trụ cột (6)" : "Core (6)",
-                    },
-                    {
-                      key: "military",
-                      label: isVi ? "Quân sự & HH (14)" : "Military (14)",
-                    },
-                    {
-                      key: "economy",
-                      label: isVi ? "Kinh tế & Mỏ (5)" : "Economy (5)",
-                    },
-                  ] as const
-                ).map((tab) => (
-                  <button
-                    key={tab.key}
-                    type="button"
-                    onClick={() => setPickerGroupTab(tab.key)}
-                    className={cn(
-                      "inline-flex min-h-[44px] items-center rounded-xl px-3 text-xs font-sans font-bold transition-colors cursor-pointer",
-                      pickerGroupTab === tab.key
-                        ? "bg-amber-500 text-slate-950"
-                        : "bg-muted/60 text-muted-foreground hover:text-foreground"
-                    )}
-                  >
-                    {tab.label}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            {/* Grid of 25 Buildings */}
-            <div className="grid grid-cols-1 gap-2.5 overflow-y-auto pr-1 sm:grid-cols-2 lg:grid-cols-3">
-              {filteredPickerBuildings.map((b) => {
-                const isSelected = activePickerQueue.buildingId === b.id;
-                return (
-                  <button
-                    key={b.id}
-                    type="button"
-                    onClick={() => {
-                      handleUpdateQueue(activePickerQueue.queueId, (prev) => {
-                        const clampedFrom = Math.min(
-                          prev.fromLevel,
-                          b.maxLevel - 1
-                        );
-                        const clampedTo = Math.min(
-                          Math.max(clampedFrom + 1, prev.toLevel),
-                          b.maxLevel
-                        );
-                        return {
-                          ...prev,
-                          buildingId: b.id,
-                          fromLevel: clampedFrom,
-                          toLevel: clampedTo,
-                        };
-                      });
-                      setActivePickerQueueId(null);
-                    }}
-                    className={cn(
-                      CALC_MD3.tonalTile,
-                      "flex items-center gap-3 p-3 text-left min-h-[68px]",
-                      isSelected ? CALC_MD3.tileSelected : ""
-                    )}
-                  >
-                    <GameAssetFrame
-                      src={b.icon}
-                      alt={b.name[locale]}
-                      rarity={b.maxLevel > 40 ? "mythic" : "legendary"}
-                      size="md"
-                      shape="item"
-                      showFactionBadge={false}
-                    />
-                    <div className="min-w-0 flex-1">
-                      <div className="truncate text-sm font-heading font-bold text-foreground">
-                        {b.name[locale]}
-                      </div>
-                      <div className="mt-0.5 flex items-center gap-1.5 text-xs font-sans text-muted-foreground">
-                        <span className="font-mono font-bold text-amber-600 dark:text-amber-400">
-                          Max Lv.{b.maxLevel}
-                        </span>
-                        <span>•</span>
-                        <span className="truncate">
-                          {CONSTRUCTION_GROUP_META[b.group].badge[locale]}
-                        </span>
-                      </div>
-                    </div>
-                  </button>
-                );
-              })}
+            <div className="flex flex-wrap items-center gap-4">
+              {globalSummary.totalExtraCosts.map((extra) => (
+                <div
+                  key={extra.itemId}
+                  className="flex items-center gap-2 text-sm"
+                >
+                  <GameAssetFrame
+                    src={extra.icon}
+                    alt={extra.label[locale]}
+                    rarity="mythic"
+                    size="xs"
+                    shape="item"
+                    showFactionBadge={false}
+                  />
+                  <span className="font-sans font-semibold text-foreground">
+                    {extra.label[locale]}:
+                  </span>
+                  <span className="font-mono font-black tabular-nums text-foreground">
+                    {formatGameResourceCompact(extra.required)}
+                  </span>
+                </div>
+              ))}
             </div>
           </div>
-        </div>
-      ) : null}
+        ) : null}
+      </section>
+
+      <ConstructionBuildingPickerModal
+        isOpen={Boolean(activePickerQueue)}
+        activeBuildingId={activePickerQueue?.buildingId ?? 117}
+        locale={locale}
+        search={pickerSearch}
+        groupTab={pickerGroupTab}
+        scopeFilter="permanent"
+        onSearchChange={setPickerSearch}
+        onGroupTabChange={setPickerGroupTab}
+        onSelectBuilding={handleSelectPickerBuilding}
+        onClose={() => setActivePickerQueueId(null)}
+      />
     </div>
   );
 }

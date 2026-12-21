@@ -1,4 +1,6 @@
 import React from "react";
+import fs from "node:fs";
+import path from "node:path";
 import { render, screen, fireEvent } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import {
@@ -6,8 +8,11 @@ import {
   getCalculatorToolBySlug,
 } from "@/content/calculators/registry";
 import {
+  CONSTRUCTION_ATTRIBUTES,
   CONSTRUCTION_BUILDINGS,
+  CONSTRUCTION_EXTRA_RESOURCE_META,
   DEFAULT_CONSTRUCTION_GLOBAL_BUFFS,
+  aggregateConstructionQueues,
   applyAllianceHelpsToStep,
   computeQueueUpgradePlan,
   formatBuildDuration,
@@ -41,12 +46,54 @@ describe("8.1 Xây dựng (Construction Multi-Queue Planner)", () => {
     expect(adjAlias.next?.code).toBe("8.2");
   });
 
-  it("loads 25 Main City buildings across 3 strategic groups with authentic level tables", () => {
-    expect(CONSTRUCTION_BUILDINGS.length).toBe(25);
+  it("loads 44 permanent Main City buildings with verified disk icons and clean English strings", () => {
+    expect(CONSTRUCTION_BUILDINGS.length).toBe(44);
+    expect(CONSTRUCTION_BUILDINGS.every((b) => b.scope === "permanent")).toBe(
+      true
+    );
+
     const castle = CONSTRUCTION_BUILDINGS.find((b) => b.id === 117);
     const tavern = CONSTRUCTION_BUILDINGS.find((b) => b.id === 115);
+    const sawmill = CONSTRUCTION_BUILDINGS.find((b) => b.id === 106);
+    const stoneMine = CONSTRUCTION_BUILDINGS.find((b) => b.id === 107);
+    const rubyMine = CONSTRUCTION_BUILDINGS.find((b) => b.id === 152);
+    const ranch = CONSTRUCTION_BUILDINGS.find((b) => b.id === 110);
+    const radiance = CONSTRUCTION_BUILDINGS.find((b) => b.id === 169);
+    const lordHall = CONSTRUCTION_BUILDINGS.find((b) => b.id === 145);
+
     expect(castle?.maxLevel).toBe(80);
     expect(tavern?.maxLevel).toBe(40);
+    expect(sawmill?.maxLevel).toBe(55);
+    expect(stoneMine?.maxLevel).toBe(55);
+    expect(rubyMine?.maxLevel).toBe(55);
+    expect(ranch?.maxLevel).toBe(55);
+    expect(radiance?.maxLevel).toBe(15);
+    expect(lordHall?.maxLevel).toBe(40);
+
+    const publicDir = path.resolve(__dirname, "../public");
+    for (const b of CONSTRUCTION_BUILDINGS) {
+      expect(VI_DIACRITIC_REGEX.test(b.name.en), `Dirty EN name: ${b.id}`).toBe(false);
+      expect(VI_DIACRITIC_REGEX.test(b.description.en), `Dirty EN desc: ${b.id}`).toBe(false);
+      const diskPath = path.join(publicDir, b.icon.replace(/^\//, ""));
+      expect(fs.existsSync(diskPath), `Missing building icon: ${b.icon}`).toBe(
+        true
+      );
+    }
+    for (const attr of Object.values(CONSTRUCTION_ATTRIBUTES)) {
+      expect(VI_DIACRITIC_REGEX.test(attr.en), `Dirty EN attr: ${attr.id}`).toBe(false);
+    }
+    expect(CONSTRUCTION_EXTRA_RESOURCE_META).toBeDefined();
+    for (const meta of Object.values(CONSTRUCTION_EXTRA_RESOURCE_META)) {
+      expect(
+        VI_DIACRITIC_REGEX.test(meta.label.en),
+        `Dirty EN extra item: ${meta.label.en}`
+      ).toBe(false);
+      const diskPath = path.join(publicDir, meta.icon.replace(/^\//, ""));
+      expect(
+        fs.existsSync(diskPath),
+        `Missing extra item icon: ${meta.icon}`
+      ).toBe(true);
+    }
   });
 
   it("applies per-step alliance help formula (1% current progress, min 60s per help) accurately", () => {
@@ -171,5 +218,80 @@ describe("8.1 Xây dựng (Construction Multi-Queue Planner)", () => {
     expect(screen.getAllByText("Effective Time").length).toBe(2);
     expect(screen.getAllByText("After Help 20/20").length).toBe(2);
     expect(getMaxBorderedContainerDepth(container)).toBeLessThanOrEqual(1);
+  });
+
+  it("reflects updated Meta.bytes v1.0.44471 data for Castle Lv.60-79 prereqs, Hero Cap 235->250, and Ruby Mine Lv.40-55 Brilliance", () => {
+    const castlePlan = computeQueueUpgradePlan(
+      {
+        queueId: "q-castle-60",
+        buildingId: 117,
+        fromLevel: 60,
+        toLevel: 80,
+        multiplyBrillianceSubSteps: true,
+        useNewServerPrerequisites: false,
+      },
+      DEFAULT_CONSTRUCTION_GLOBAL_BUFFS
+    );
+    expect(
+      castlePlan.prerequisites.map((p) => p.buildingId).sort((a, b) => a - b)
+    ).toEqual([128, 129]);
+    const capAttr = castlePlan.attributeGains.find((a) => a.attrId === 1098);
+    expect(capAttr?.currentValue).toBe(235);
+    expect(capAttr?.targetValue).toBe(250);
+
+    const rubyPlan = computeQueueUpgradePlan(
+      {
+        queueId: "q-ruby-55",
+        buildingId: 152,
+        fromLevel: 40,
+        toLevel: 55,
+        multiplyBrillianceSubSteps: true,
+        useNewServerPrerequisites: false,
+      },
+      DEFAULT_CONSTRUCTION_GLOBAL_BUFFS
+    );
+    expect(rubyPlan.hasBrillianceSteps).toBe(true);
+    expect(rubyPlan.discountedCosts.dragonEssence).toBe(2000);
+    const outputAttr = rubyPlan.attributeGains.find((a) => a.attrId === 9001);
+    expect(outputAttr?.currentValue).toBe(80);
+    expect(outputAttr?.targetValue).toBe(170);
+  });
+
+  it("computes and aggregates extraCosts without applying Timber/Stone/Ruby discount for Lord Hall (145)", () => {
+    const plan = computeQueueUpgradePlan(
+      {
+        queueId: "q-lord-hall",
+        buildingId: 145,
+        fromLevel: 1,
+        toLevel: 40,
+        multiplyBrillianceSubSteps: true,
+        useNewServerPrerequisites: false,
+      },
+      { ...DEFAULT_CONSTRUCTION_GLOBAL_BUFFS, costReductionPct: 10 }
+    );
+    const medalCost = plan.extraCosts.find((c) => c.itemId === 12210200);
+    expect(medalCost?.baseRequired).toBe(260900);
+    expect(medalCost?.required).toBe(260900);
+
+    const summary = aggregateConstructionQueues([plan]);
+    expect(
+      summary.totalExtraCosts.find((c) => c.itemId === 12210200)?.required
+    ).toBe(260900);
+  });
+
+  it("displays dynamic Brilliance tier label (HH3) instead of hardcoded HH8 on Lv.55 buildings", () => {
+    const found = getCalculatorToolBySlug("castle-tech", "construction")!;
+    render(
+      <ConstructionCalculator
+        zone={found.zone}
+        category={found.category}
+        tool={found.tool}
+        locale="vi"
+      />
+    );
+    fireEvent.click(screen.getByTestId("queue-1-change-building-btn"));
+    fireEvent.click(screen.getByText("Khu Đốn Gỗ"));
+    expect(screen.getByText("Max Lv.55 (HH3)")).toBeTruthy();
+    expect(screen.queryByText("Max Lv.55 (HH8)")).toBeNull();
   });
 });
