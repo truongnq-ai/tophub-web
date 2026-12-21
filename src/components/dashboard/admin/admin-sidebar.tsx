@@ -8,6 +8,7 @@ import {
   Gift,
   History,
   CalendarCheck,
+  BookOpen,
   MessageSquare,
   SlidersHorizontal,
   Network,
@@ -34,6 +35,7 @@ export type AdminTabId =
   | "giftcodes"
   | "redemptions"
   | "checkins"
+  | "guides"
   | "comments"
   | "system-params"
   | "proxies"
@@ -156,6 +158,13 @@ export function buildAdminNavGroups(badges: AdminSidebarBadges): AdminNavGroupCo
       groupId: "guides-group",
       groupLabel: "Cẩm nang",
       items: [
+        {
+          id: "guides",
+          label: "Cẩm Nang (Markdown CMS)",
+          legacyAlias: "Quản Lý Cẩm Nang",
+          shortDesc: "Quản lý chủ đề, nhập file .md, viết và xuất bản bài viết",
+          icon: BookOpen,
+        },
         {
           id: "comments",
           label: "Kiểm Duyệt Bình Luận",

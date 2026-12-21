@@ -22,6 +22,93 @@ vi.mock("@/auth", () => ({
   authOptions: {},
 }));
 
+vi.mock("@/actions/guides", () => ({
+  getPublicGuideTopicPostsAction: vi.fn(async (category: string) => ({
+    success: true,
+    data: {
+      topic: {
+        id: "t1",
+        slug: category,
+        icon_name: "Sprout",
+        sort_order: 1,
+        name_vi: "1. Cẩm Nang Đầu Tay",
+        name_en: "1. Beginner Handbook",
+        desc_vi: "Mô tả chủ đề",
+        desc_en: "Topic description",
+        total_posts: 1,
+      },
+      featured_posts: [],
+      items: [],
+      total: 1,
+      page: 1,
+      limit: 15,
+      total_pages: 1,
+    },
+  })),
+  getPublicGuidePostDetailAction: vi.fn(
+    async (category: string, slug: string) => ({
+      success: true,
+      data: {
+        topic: {
+          id: "t1",
+          slug: category,
+          icon_name: "Sprout",
+          sort_order: 1,
+          name_vi: "1. Cẩm Nang Đầu Tay",
+          name_en: "1. Beginner Handbook",
+          desc_vi: "Mô tả chủ đề",
+          desc_en: "Topic description",
+        },
+        post: {
+          id: "p1",
+          slug,
+          topic_slug: category,
+          title_vi: "Bản Đồ Tổng Quan",
+          title_en: "Complete Overview",
+          summary_vi: "Tóm tắt",
+          summary_en: "Summary",
+          badge: "FREE",
+          is_pinned: true,
+          reading_minutes: 5,
+          author_name: "TopHub Admin",
+          author_type: "ADMIN",
+          view_count: 10,
+          like_count: 2,
+          comment_count: 1,
+          interaction_score: 4,
+          available_locales: ["vi", "en"],
+          published_at: "2026-12-21T00:00:00.000Z",
+          content_md_vi: "# Tổng quan",
+          content_md_en: "# Overview",
+          viewer_has_liked: false,
+          updated_at: "2026-12-21T00:00:00.000Z",
+        },
+        adjacent: { prev: null, next: null },
+      },
+    })
+  ),
+}));
+
+vi.mock("@/lib/api-client", () => ({
+  apiClient: {
+    getGuidesSitemap: vi.fn(async () => ({
+      success: true,
+      data: {
+        topics: [
+          { slug: "getting-started", updated_at: "2026-12-21T00:00:00.000Z" },
+        ],
+        posts: [
+          {
+            topic_slug: "getting-started",
+            slug: "overview",
+            updated_at: "2026-12-21T00:00:00.000Z",
+          },
+        ],
+      },
+    })),
+  },
+}));
+
 import {
   DEFAULT_SITE_URL,
   getSiteUrl,
@@ -144,9 +231,7 @@ describe("TopHeroHub Domain & Per-Route Canonical Metadata SSoT", () => {
     const catMeta = await generateGuideCategoryMetadata({
       params: { locale: "vi", category: "getting-started" },
     });
-    expect(catMeta.alternates?.canonical).toBe(
-      "/guides/getting-started/overview"
-    );
+    expect(catMeta.alternates?.canonical).toBe("/guides/getting-started");
     expect(String(catMeta.title)).toContain("Top Heroes");
     expect(String(catMeta.title)).not.toMatch(/^\d+\.\s/);
 
@@ -158,28 +243,8 @@ describe("TopHeroHub Domain & Per-Route Canonical Metadata SSoT", () => {
       },
     });
     expect(String(overviewArticleMeta.title)).toContain("Top Heroes");
-    expect(String(overviewArticleMeta.title)).not.toMatch(/^1\.1\b/);
-
-    const aliasArticleMeta = await generateGuideArticleMetadata({
-      params: {
-        locale: "vi",
-        category: "roadmap",
-        slug: "horde-pivot-roadmap",
-      },
-    });
-    expect(aliasArticleMeta.alternates?.canonical).toBe(
-      "/guides/roadmap/horde-progression-playbook"
-    );
-
-    const aliasCatAndArtMeta = await generateGuideArticleMetadata({
-      params: {
-        locale: "en",
-        category: "event-list",
-        slug: "s0-major-point-races",
-      },
-    });
-    expect(aliasCatAndArtMeta.alternates?.canonical).toBe(
-      "/en/guides/event-playbooks/timeline-and-rules"
+    expect(overviewArticleMeta.alternates?.canonical).toBe(
+      "/guides/getting-started/overview"
     );
   });
 });
@@ -205,9 +270,9 @@ describe("TopHeroHub robots.txt and deduplicated sitemap.xml generation", () => 
     });
   });
 
-  it("generates deduplicated sitemap.xml with canonical https://topherohub.com URLs and zero category-only duplicates", () => {
+  it("generates deduplicated sitemap.xml with canonical https://topherohub.com URLs including dynamic topics and posts", async () => {
     delete process.env.NEXT_PUBLIC_SITE_URL;
-    const entries = sitemap();
+    const entries = await sitemap();
     const urls = entries.map((e) => e.url);
     const uniqueUrls = new Set(urls);
 
@@ -224,16 +289,10 @@ describe("TopHeroHub robots.txt and deduplicated sitemap.xml generation", () => 
       "https://topherohub.com/calculators/heroes/hero-stars"
     );
     expect(urls).toContain(
-      "https://topherohub.com/guides/getting-started/overview"
-    );
-    expect(urls).not.toContain(
-      "https://topherohub.com/guides/getting-started/terminology-and-stats"
-    );
-    expect(urls).not.toContain(
-      "https://topherohub.com/guides/heroes/tier-list"
-    );
-    expect(urls).not.toContain(
       "https://topherohub.com/guides/getting-started"
+    );
+    expect(urls).toContain(
+      "https://topherohub.com/guides/getting-started/overview"
     );
     expect(
       urls.every((u) => u.startsWith("https://topherohub.com"))

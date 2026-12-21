@@ -42,6 +42,7 @@ import { TabWhaleAnalytics } from "./admin/tab-whale-analytics";
 import { TabGiftcodes } from "./admin/tab-giftcodes";
 import { TabRedemptions } from "./admin/tab-redemptions";
 import { TabCheckins } from "./admin/tab-checkins";
+import { TabGuides } from "./admin/tab-guides";
 import { TabComments } from "./admin/tab-comments";
 import { TabSystemParams } from "./admin/tab-system-params";
 import { TabProxies } from "./admin/tab-proxies";
@@ -713,6 +714,10 @@ export function AdminManager({
           {activeTab === "redemptions" && <TabRedemptions refreshSignal={refreshSignal} />}
 
           {activeTab === "checkins" && <TabCheckins refreshSignal={refreshSignal} />}
+
+          {activeTab === "guides" && (
+            <TabGuides onStatsChange={loadStats} refreshSignal={refreshSignal} />
+          )}
 
           {activeTab === "comments" && (
             <TabComments onStatsChange={loadStats} refreshSignal={refreshSignal} />

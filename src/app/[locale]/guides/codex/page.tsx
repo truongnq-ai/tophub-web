@@ -3,7 +3,6 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { setRequestLocale } from "next-intl/server";
 import { buildPageAlternates } from "@/config/constants";
-import { isCodexPublished } from "@/content/guides/registry";
 import type { GuideLocale } from "@/content/guides/types";
 import { GameCodexClient } from "@/components/guides/codex/game-codex-client";
 
@@ -45,7 +44,7 @@ export default async function GuidesCodexPage({
   setRequestLocale(locale);
   const safeLocale: GuideLocale = locale === "en" ? "en" : "vi";
 
-  if (!isCodexPublished()) {
+  if (process.env.NEXT_PUBLIC_ENABLE_CODEX !== "true") {
     redirect(safeLocale === "en" ? "/en/guides" : "/guides");
   }
 

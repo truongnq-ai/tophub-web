@@ -917,3 +917,175 @@ export interface AdminRevokeProResponse {
   remainingPlan: "PRO" | "FREE";
   remainingEndsAt: string | null;
 }
+
+// ============================================================================
+// Dynamic Guides CMS & Forum-Hub Contracts
+// ============================================================================
+
+export type GuideSortOption = "latest" | "views" | "likes" | "interactions";
+export type GuideBadgeOption = "FREE" | "PRO" | "HOT";
+export type GuidePostStatus =
+  | "DRAFT"
+  | "PUBLISHED"
+  | "PENDING_REVIEW"
+  | "REJECTED"
+  | "ARCHIVED";
+
+export interface PublicGuidePostSummary {
+  id: string;
+  slug: string;
+  topic_slug: string;
+  title_vi: string | null;
+  title_en: string | null;
+  summary_vi: string | null;
+  summary_en: string | null;
+  badge: GuideBadgeOption | string;
+  is_pinned: boolean;
+  reading_minutes: number;
+  author_name: string;
+  author_type: string;
+  view_count: number;
+  like_count: number;
+  comment_count: number;
+  interaction_score: number;
+  available_locales: Array<"vi" | "en">;
+  published_at: string;
+}
+
+export interface PublicGuideTopicItem {
+  id: string;
+  slug: string;
+  icon_name: string;
+  sort_order: number;
+  name_vi: string;
+  name_en: string;
+  desc_vi: string;
+  desc_en: string;
+  total_posts: number;
+  posts: PublicGuidePostSummary[];
+}
+
+export interface PublicGuidePostDetail extends PublicGuidePostSummary {
+  content_md_vi: string | null;
+  content_md_en: string | null;
+  viewer_has_liked: boolean;
+  updated_at: string;
+}
+
+export interface PublicGuideTopicsResponse {
+  topics: PublicGuideTopicItem[];
+}
+
+export interface PublicGuideTopicPostsResponse {
+  topic: Omit<PublicGuideTopicItem, "posts">;
+  featured_posts: PublicGuidePostSummary[];
+  items: PublicGuidePostSummary[];
+  total: number;
+  page: number;
+  limit: number;
+  total_pages: number;
+}
+
+export interface PublicGuidePostDetailResponse {
+  topic: Omit<PublicGuideTopicItem, "posts" | "total_posts">;
+  post: PublicGuidePostDetail;
+  adjacent: {
+    prev: PublicGuidePostSummary | null;
+    next: PublicGuidePostSummary | null;
+  };
+}
+
+export interface GuidesSitemapResponse {
+  topics: Array<{ slug: string; updated_at: string }>;
+  posts: Array<{ topic_slug: string; slug: string; updated_at: string }>;
+}
+
+export interface AdminGuideTopicItem {
+  id: string;
+  slug: string;
+  icon_name: string;
+  sort_order: number;
+  name_vi: string;
+  name_en: string;
+  desc_vi: string;
+  desc_en: string;
+  is_active: boolean;
+  post_count: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface AdminGuidePostItem {
+  id: string;
+  topic_id: string;
+  topic_slug: string;
+  topic_name_vi: string;
+  topic_name_en: string;
+  slug: string;
+  author_type: string;
+  author_name: string;
+  title_vi: string | null;
+  title_en: string | null;
+  summary_vi: string | null;
+  summary_en: string | null;
+  content_md_vi?: string | null;
+  content_md_en?: string | null;
+  badge: GuideBadgeOption | string;
+  status: GuidePostStatus | string;
+  is_pinned: boolean;
+  reading_minutes: number;
+  view_count: number;
+  like_count: number;
+  comment_count: number;
+  interaction_score: number;
+  published_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface AdminGuidePostsListResponse {
+  items: AdminGuidePostItem[];
+  total: number;
+  page: number;
+  limit: number;
+  total_pages: number;
+}
+
+export interface AdminCreateGuideTopicInput {
+  slug: string;
+  icon_name: string;
+  sort_order?: number;
+  name_vi: string;
+  name_en: string;
+  desc_vi: string;
+  desc_en: string;
+  is_active?: boolean;
+}
+
+export interface AdminUpdateGuideTopicInput {
+  icon_name?: string;
+  sort_order?: number;
+  name_vi?: string;
+  name_en?: string;
+  desc_vi?: string;
+  desc_en?: string;
+  is_active?: boolean;
+}
+
+export interface AdminCreateGuidePostInput {
+  topic_id: string;
+  slug?: string;
+  author_name?: string;
+  title_vi?: string | null;
+  title_en?: string | null;
+  summary_vi?: string | null;
+  summary_en?: string | null;
+  content_md_vi?: string | null;
+  content_md_en?: string | null;
+  badge?: GuideBadgeOption;
+  status?: "DRAFT" | "PUBLISHED" | "ARCHIVED";
+  is_pinned?: boolean;
+  reading_minutes?: number;
+}
+
+export type AdminUpdateGuidePostInput = Partial<AdminCreateGuidePostInput>;

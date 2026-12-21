@@ -421,11 +421,11 @@
   "Guides": {
     "hubBadge": "Top Heroes Tactical Encyclopedia (S0 ➔ S4)",
     "hubTitle": "Strategy Guides & Min-Max Data Tables",
-    "hubDescription": "8 specialized topic groups and 33 battle-tested guides standardized from real server mechanics: 1-Queue Rule, Server-Progression Event Roadmap, 3-Faction Pure Playbooks, and Quantitative Data Tables.",
+    "hubDescription": "Continuously updated Top Heroes tactical guides, game-cache breakdowns, and community discussions organized by topic.",
     "searchPlaceholder": "Search heroes, events, runes, tips... (e.g., Brawler, 2000, Guild Race)",
     "searchNoResults": "No guide articles matched your search query.",
     "clearSearch": "Clear search filter",
-    "mobileMenuBtn": "Guides Directory (8 Groups)",
+    "mobileMenuBtn": "Topic Directory",
     "onThisPage": "On This Page",
     "freeTierBadge": "Core Guide (Free)",
     "proTierBadge": "PRO Strategy",

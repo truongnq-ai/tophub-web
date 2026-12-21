@@ -24,8 +24,6 @@ import {
 } from "@/components/guides/codex/codex-utils";
 import { GameCodexClient } from "@/components/guides/codex/game-codex-client";
 import { CodexEntityDrawer } from "@/components/guides/codex/codex-entity-drawer";
-import { GuidesHubClient } from "@/components/guides/guides-hub-client";
-import { GuidesSidebar } from "@/components/guides/guides-sidebar";
 
 let mockActiveLocale: "vi" | "en" = "vi";
 
@@ -413,47 +411,6 @@ describe("Phase 5 — Suite 4: Strict Locale Gate (GAP-01) & De-Boxing CSS Guard
     expect(html.includes("border-l-2")).toBe(false);
     expect(html.includes("border-l-4")).toBe(false);
     expect(html.includes("rounded-l-sm")).toBe(false);
-  });
-});
-
-describe("Phase 5 — Suite 5: GuidesHubClient 3A Integration & Unified Search (Task P5.3)", () => {
-  it("renders the /guides/codex shortcut card on Interactive Tools Strip and shows both Articles & Codex Entities on Instant Search", () => {
-    mockActiveLocale = "vi";
-    render(<GuidesHubClient locale="vi" />);
-
-    const codexTool = screen.getByTestId("hub-tool-codex");
-    expect(codexTool).toBeDefined();
-    expect(codexTool.getAttribute("href")).toBe("/guides/codex");
-
-    // Click #9HồnĐáĐỏ hot tag to trigger Instant Search
-    fireEvent.click(screen.getByRole("button", { name: /#9HồnĐáĐỏ/i }));
-
-    expect(screen.getByTestId("hub-search-articles-section")).toBeDefined();
-    expect(screen.getByTestId("hub-search-codex-section")).toBeDefined();
-  });
-
-  it("maintains strict locale gate (0 Vietnamese diacritics) in GuidesHubClient when searching in locale='en'", () => {
-    mockActiveLocale = "en";
-    const { container } = render(<GuidesHubClient locale="en" />);
-    fireEvent.click(screen.getByRole("button", { name: /#9SoulStones/i }));
-
-    const text = container.textContent ?? "";
-    expect(VI_DIACRITIC_REGEX.test(text)).toBe(false);
-  });
-});
-
-describe("Phase 5 — Suite 6: GuidesSidebar Codex Link & isCodexRoute State (GAP-05, GAP-P5-06)", () => {
-  it("highlights sidebar-codex-link when pathname is /guides/codex and keeps Getting Started accordion open", () => {
-    mockActiveLocale = "vi";
-    render(<GuidesSidebar />);
-
-    const codexLink = screen.getByTestId("sidebar-codex-link");
-    expect(codexLink).toBeDefined();
-    expect(codexLink.getAttribute("href")).toBe("/guides/codex");
-    expect(codexLink.className.includes("amber-500")).toBe(true);
-
-    // First article in getting-started ("1.1") should remain visible in the open Accordion
-    expect(screen.getByText("1.1")).toBeDefined();
   });
 });
 

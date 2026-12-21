@@ -4,10 +4,13 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Crown, ListTree, Sparkles, X } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import type { GuideArticle, GuideLocale } from "@/content/guides/types";
+import type { MarkdownTocItem } from "@/lib/guide-markdown";
 import { cn } from "@/lib/utils";
 
 interface GuidesTocProps {
   article?: GuideArticle;
+  tocItems?: MarkdownTocItem[];
+  articleKey?: string;
 }
 
 interface FlattenedTocSection {
@@ -173,7 +176,28 @@ function buildTocSections(
   }));
 }
 
-export function GuidesToc({ article }: GuidesTocProps) {
+function buildTocFromMarkdown(items: MarkdownTocItem[] | undefined): FlattenedTocSection[] {
+  if (!items || items.length === 0) return [];
+  const result: FlattenedTocSection[] = [];
+  for (const item of items) {
+    if (item.level === 2 || result.length === 0) {
+      result.push({
+        id: item.id,
+        title: sanitizeTocTitle(item.title),
+        isPro: false,
+        subSections: [],
+      });
+    } else {
+      result[result.length - 1]!.subSections.push({
+        id: item.id,
+        title: sanitizeTocTitle(item.title),
+      });
+    }
+  }
+  return result;
+}
+
+export function GuidesToc({ article, tocItems, articleKey }: GuidesTocProps) {
   const t = useTranslations("Guides");
   const rawLocale = useLocale();
   const locale: GuideLocale = rawLocale === "en" ? "en" : "vi";
@@ -189,8 +213,8 @@ export function GuidesToc({ article }: GuidesTocProps) {
   const prevParentSectionIdRef = useRef<string>("");
 
   const sections = useMemo(
-    () => buildTocSections(article, locale),
-    [article, locale]
+    () => (tocItems ? buildTocFromMarkdown(tocItems) : buildTocSections(article, locale)),
+    [tocItems, article, locale]
   );
 
   const allAnchorIds = useMemo(
@@ -216,11 +240,12 @@ export function GuidesToc({ article }: GuidesTocProps) {
 
   // GAP-v31-03 Fix: Trigger 1.8s Neon Ignition Toast only when scrolling into a new section within the same article
   useEffect(() => {
-    if (!article || !activeParentSection) return;
-    const articleKey = `${article.categorySlug}/${article.slug}`;
+    const resolvedKey =
+      articleKey ?? (article ? `${article.categorySlug}/${article.slug}` : "");
+    if (!resolvedKey || !activeParentSection) return;
 
-    if (prevArticleKeyRef.current !== articleKey) {
-      prevArticleKeyRef.current = articleKey;
+    if (prevArticleKeyRef.current !== resolvedKey) {
+      prevArticleKeyRef.current = resolvedKey;
       prevParentSectionIdRef.current = activeParentSection.id;
       setIgnitedSectionTitle(null);
       return;
@@ -236,7 +261,7 @@ export function GuidesToc({ article }: GuidesTocProps) {
         return () => window.clearTimeout(timer);
       }
     }
-  }, [article, activeParentSection]);
+  }, [articleKey, article, activeParentSection]);
 
   // Auto-scroll active item inside open TOC panel
   useEffect(() => {
@@ -295,7 +320,7 @@ export function GuidesToc({ article }: GuidesTocProps) {
     };
   }, [isOpen]);
 
-  if (!article || sections.length === 0) {
+  if (sections.length === 0) {
     return null;
   }
 

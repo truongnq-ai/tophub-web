@@ -3,7 +3,10 @@ import type { Metadata } from "next";
 import { getTranslations, setRequestLocale } from "next-intl/server";
 import { buildPageAlternates } from "@/config/constants";
 import type { GuideLocale } from "@/content/guides/types";
+import { getPublicGuideTopicsAction } from "@/actions/guides";
 import { GuidesHubClient } from "@/components/guides/guides-hub-client";
+
+export const dynamic = "force-dynamic";
 
 interface GuidesHubPageProps {
   params: {
@@ -40,5 +43,20 @@ export default async function GuidesHubPage({
   setRequestLocale(locale);
   const safeLocale: GuideLocale = locale === "en" ? "en" : "vi";
 
-  return <GuidesHubClient locale={safeLocale} />;
+  const res = await getPublicGuideTopicsAction({ sort: "latest", limit: 6 });
+  const initialTopics = res.success && res.data?.topics ? res.data.topics : [];
+  const initialLoadError = res.success
+    ? null
+    : res.error?.message ||
+      (safeLocale === "vi"
+        ? "Không thể tải danh sách cẩm nang."
+        : "Failed to load guides directory.");
+
+  return (
+    <GuidesHubClient
+      locale={safeLocale}
+      initialTopics={initialTopics}
+      initialLoadError={initialLoadError}
+    />
+  );
 }

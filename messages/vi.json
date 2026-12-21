@@ -421,11 +421,11 @@
   "Guides": {
     "hubBadge": "Bách Khoa Chiến Thuật Top Heroes (S0 ➔ S4)",
     "hubTitle": "Cẩm Nang Chiến Thuật & Bảng Số Liệu Min-Max",
-    "hubDescription": "Hệ thống 8 nhóm chuyên đề và 33 cẩm nang thực chiến được chuẩn hóa từ dữ liệu máy chủ thực tế: Quy tắc 1 Hàng, Lộ trình Sự kiện theo Tiến độ Server, Playbook 3 Phe Thuần từ Ngày 1 và Bảng tính định lượng.",
+    "hubDescription": "Hệ thống chuyên đề cẩm nang thực chiến & thảo luận chiến thuật Top Heroes cập nhật liên tục từ dữ liệu máy chủ thực tế.",
     "searchPlaceholder": "Tìm tướng, sự kiện, cổ ngữ, mẹo... (VD: Đấu Sĩ, 2000, Thi Đấu Hội)",
     "searchNoResults": "Không tìm thấy bài viết nào khớp với từ khóa của bạn.",
     "clearSearch": "Xóa bộ lọc tìm kiếm",
-    "mobileMenuBtn": "Danh Mục Cẩm Nang (8 Nhóm)",
+    "mobileMenuBtn": "Danh Mục Chủ Đề",
     "onThisPage": "Trên Trang Này",
     "freeTierBadge": "Kiến Thức Cơ Bản (Free)",
     "proTierBadge": "Chiến Thuật PRO",

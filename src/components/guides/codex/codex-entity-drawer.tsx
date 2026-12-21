@@ -3,7 +3,6 @@
 import React, { useEffect } from "react";
 import { ArrowRight, BookOpen, Hash, Sparkles, X } from "lucide-react";
 import { Link } from "@/i18n/routing";
-import { getArticleBySlug } from "@/content/guides/registry";
 import type {
   CodexEntityRecord,
   CodexSearchIndexItem,
@@ -59,7 +58,15 @@ export function CodexEntityDrawer({
     .map((fullSlug) => {
       const [catSlug, artSlug] = fullSlug.split("/");
       if (!catSlug || !artSlug) return null;
-      return getArticleBySlug(catSlug, artSlug) ?? null;
+      const readableTitle = artSlug
+        .replace(/[-_]+/g, " ")
+        .replace(/\b\w/g, (ch) => ch.toUpperCase());
+      return {
+        categorySlug: catSlug,
+        slug: artSlug,
+        title: readableTitle,
+        categoryLabel: catSlug.replace(/[-_]+/g, " "),
+      };
     })
     .filter((a): a is NonNullable<typeof a> => a !== null);
 
@@ -259,15 +266,12 @@ export function CodexEntityDrawer({
                 >
                   <div className="min-w-0 space-y-0.5">
                     <div className="flex items-center gap-2">
-                      <span className="font-mono text-xs font-bold text-amber-500 shrink-0">
-                        #{art.code}
-                      </span>
                       <span className="font-heading font-bold text-sm sm:text-base text-foreground group-hover:text-amber-500 truncate">
-                        {art.title[locale]}
+                        {art.title}
                       </span>
                     </div>
                     <p className="text-xs sm:text-sm font-sans text-muted-foreground line-clamp-1">
-                      {art.summary[locale]}
+                      /guides/{art.categorySlug}/{art.slug}
                     </p>
                   </div>
                   <ArrowRight className="h-4 w-4 text-muted-foreground group-hover:text-amber-500 shrink-0" />

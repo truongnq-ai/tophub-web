@@ -7,7 +7,9 @@ import {
 } from "../src/components/guides/blocks/rich-guide-text";
 import { TldrActionBox } from "../src/components/guides/blocks/tldr-action-box";
 import { CalloutBox } from "../src/components/guides/blocks/callout-box";
-import { ARTICLE_5_1_GEAR_OVERVIEW } from "../src/content/guides/groups/group-5/5.1-gear-overview";
+
+const SAMPLE_GEAR_CORE_RULE_VI =
+  "Top Heroes vận hành 3 hệ thống trang bị hoàn toàn độc lập: Set Gear Tướng (6 món), Exclusive Weapon và Lord Gear. Không nâng dàn trải trước khi hoàn tất mốc vàng.";
 
 describe("RichGuideText Semantic HTML Engine (DEC-V4-01)", () => {
   it("renders **bold** as <strong>bold</strong> and strips raw ** markers", () => {
@@ -90,7 +92,7 @@ describe("RichGuideText Semantic HTML Engine (DEC-V4-01)", () => {
   });
 
   it("splits a 450-character dense paragraph in variant='structured-brief' into a lead <p> headline and a <ul> micro-bullet list without corrupting Lv.40 or 1.000", () => {
-    const denseParagraph = `${ARTICLE_5_1_GEAR_OVERVIEW.tldr!.coreRule.vi} Giữ nguyên mốc Lv.40 và định mức 1.000 Kim Cương ở bài 5.1 mà không bị cắt nhầm câu.`;
+    const denseParagraph = `${SAMPLE_GEAR_CORE_RULE_VI} Giữ nguyên mốc Lv.40 và định mức 1.000 Kim Cương ở bài 5.1 mà không bị cắt nhầm câu.`;
 
     const sentences = splitStructuredSentences(denseParagraph);
     expect(sentences.length).toBeGreaterThanOrEqual(3);
@@ -134,7 +136,7 @@ describe("RichGuideText Semantic HTML Engine (DEC-V4-01)", () => {
   });
 
   it("enforces Google MD3 typography (text-sm sm:text-base for body/brief lists, >= 12px badges, min-h-[44px] drawer toggle, and flat keyTakeaways list)", () => {
-    const denseParagraph = `${ARTICLE_5_1_GEAR_OVERVIEW.tldr!.coreRule.vi} Giữ nguyên mốc Lv.40 và định mức 1.000 Kim Cương ở bài 5.1 mà không bị cắt nhầm câu.`;
+    const denseParagraph = `${SAMPLE_GEAR_CORE_RULE_VI} Giữ nguyên mốc Lv.40 và định mức 1.000 Kim Cương ở bài 5.1 mà không bị cắt nhầm câu.`;
 
     const { container } = render(
       <div>
