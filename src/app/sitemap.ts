@@ -1,14 +1,14 @@
 import type { MetadataRoute } from "next";
 import { getSiteUrl } from "@/config/constants";
 import { getAllCalculatorTools } from "@/content/calculators/registry";
-import {
-  getPublishedArticles,
-  isCodexPublished,
-} from "@/content/guides/registry";
+import { apiClient } from "@/lib/api-client";
 
-export default function sitemap(): MetadataRoute.Sitemap {
+export const revalidate = 3600;
+
+export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const siteUrl = getSiteUrl();
   const now = new Date();
+  const isCodexEnabled = process.env.NEXT_PUBLIC_ENABLE_CODEX === "true";
 
   const staticPaths: Array<{
     path: string;
@@ -17,9 +17,15 @@ export default function sitemap(): MetadataRoute.Sitemap {
   }> = [
     { path: "", priority: 1.0, changeFrequency: "daily" },
     { path: "/calculators", priority: 0.9, changeFrequency: "weekly" },
-    { path: "/guides", priority: 0.9, changeFrequency: "weekly" },
-    ...(isCodexPublished()
-      ? [{ path: "/guides/codex", priority: 0.85, changeFrequency: "weekly" as const }]
+    { path: "/guides", priority: 0.9, changeFrequency: "daily" },
+    ...(isCodexEnabled
+      ? [
+          {
+            path: "/guides/codex",
+            priority: 0.85,
+            changeFrequency: "weekly" as const,
+          },
+        ]
       : []),
     { path: "/check", priority: 0.8, changeFrequency: "daily" },
     { path: "/terms", priority: 0.3, changeFrequency: "yearly" },
@@ -31,14 +37,15 @@ export default function sitemap(): MetadataRoute.Sitemap {
   const pushLocalizedPair = (
     subPath: string,
     priority: number,
-    changeFrequency: MetadataRoute.Sitemap[number]["changeFrequency"]
+    changeFrequency: MetadataRoute.Sitemap[number]["changeFrequency"],
+    lastModified: Date = now
   ) => {
     const viUrl = `${siteUrl}${subPath}`;
     const enUrl = `${siteUrl}/en${subPath}`;
 
     entries.push({
       url: viUrl,
-      lastModified: now,
+      lastModified,
       changeFrequency,
       priority,
       alternates: {
@@ -51,7 +58,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
 
     entries.push({
       url: enUrl,
-      lastModified: now,
+      lastModified,
       changeFrequency,
       priority,
       alternates: {
@@ -75,12 +82,30 @@ export default function sitemap(): MetadataRoute.Sitemap {
     );
   }
 
-  for (const article of getPublishedArticles()) {
-    pushLocalizedPair(
-      `/guides/${article.categorySlug}/${article.slug}`,
-      0.8,
-      "weekly"
-    );
+  try {
+    const res = await apiClient.getGuidesSitemap();
+    if (res.success && res.data) {
+      for (const topic of res.data.topics) {
+        const mod = new Date(topic.updated_at);
+        pushLocalizedPair(
+          `/guides/${topic.slug}`,
+          0.8,
+          "daily",
+          Number.isNaN(mod.getTime()) ? now : mod
+        );
+      }
+      for (const post of res.data.posts) {
+        const mod = new Date(post.updated_at);
+        pushLocalizedPair(
+          `/guides/${post.topic_slug}/${post.slug}`,
+          0.8,
+          "weekly",
+          Number.isNaN(mod.getTime()) ? now : mod
+        );
+      }
+    }
+  } catch {
+    // Graceful fallback: keep static & calculator URLs if guides API is temporarily unreachable
   }
 
   return entries;

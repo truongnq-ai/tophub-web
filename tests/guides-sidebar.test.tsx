@@ -5,6 +5,7 @@ import { describe, expect, it, vi, beforeEach } from "vitest";
 import { render, screen, fireEvent } from "@testing-library/react";
 import { GuidesShell } from "../src/components/guides/guides-shell";
 import { GuidesSidebar } from "../src/components/guides/guides-sidebar";
+import type { PublicGuideTopicItem } from "../src/types/api";
 
 const mockPathname = vi.fn(() => "/guides/getting-started/overview");
 const mockUidSession = vi.fn(() => ({
@@ -24,11 +25,8 @@ vi.mock("next-intl", () => ({
     if (key === "searchResultsCount" && params) return `${params.count} kết quả`;
     if (key === "articlesCount" && params) return `${params.count} bài viết`;
     const map: Record<string, string> = {
-      searchPlaceholder: "Tìm tướng, sự kiện...",
       clearSearch: "Xóa bộ lọc tìm kiếm",
       backToHub: "Tổng quan Cẩm Nang",
-      sidebarCodexLink: "Kho Đồ Giám (Codex)",
-      mobileMenuBtn: "Danh Mục Cẩm Nang",
       collapseSidebar: "Thu gọn danh mục",
       expandSidebar: "Mở rộng danh mục",
       uidPillLinkAccount: "Liên kết Game UID • Bật Bot",
@@ -68,119 +66,95 @@ vi.mock("@/hooks/use-uid-session", () => ({
   useUidSession: () => mockUidSession(),
 }));
 
-describe("GuidesSidebar v3.0 (Phase 1 Published Visibility Filter, Zero PRO Badges & Google MD3 Audit)", () => {
+const MOCK_TOPICS: PublicGuideTopicItem[] = [
+  {
+    id: "t1",
+    slug: "getting-started",
+    icon_name: "Sprout",
+    sort_order: 1,
+    name_vi: "1. Cẩm Nang Đầu Tay",
+    name_en: "1. Beginner Handbook",
+    desc_vi: "Nhập môn",
+    desc_en: "Onboarding",
+    total_posts: 2,
+    posts: [
+      {
+        id: "p1",
+        slug: "overview",
+        topic_slug: "getting-started",
+        title_vi: "Bản Đồ Tổng Quan & Lộ Trình Khởi Đầu",
+        title_en: "Complete Overview",
+        summary_vi: "Desert Prince và quy tắc 1 đội hình",
+        summary_en: "Desert Prince & 1-queue rule",
+        badge: "FREE",
+        is_pinned: true,
+        reading_minutes: 5,
+        author_name: "TopHub Admin",
+        author_type: "ADMIN",
+        view_count: 100,
+        like_count: 10,
+        comment_count: 2,
+        interaction_score: 14,
+        available_locales: ["vi", "en"],
+        published_at: "2026-12-21T00:00:00.000Z",
+      },
+    ],
+  },
+  {
+    id: "t2",
+    slug: "factions",
+    icon_name: "ShieldAlert",
+    sort_order: 2,
+    name_vi: "2. Thông Tin Các Phe (S0 - S4)",
+    name_en: "2. Factions (S0 - S4)",
+    desc_vi: "Các phe",
+    desc_en: "Factions",
+    total_posts: 0,
+    posts: [],
+  },
+];
+
+describe("Dynamic GuidesSidebar & GuidesShell (MD3 Compliance)", () => {
   beforeEach(() => {
     window.localStorage.clear();
     mockPathname.mockReturnValue("/guides/getting-started/overview");
   });
 
   it("renders CompactUidStatusPill with active account details", () => {
-    render(<GuidesSidebar />);
+    render(<GuidesSidebar topics={MOCK_TOPICS} />);
     expect(screen.getAllByText(/CommanderVN/i).length).toBeGreaterThan(0);
     expect(screen.getAllByText(/S105/i).length).toBeGreaterThan(0);
   });
 
-  it("renders all 9 master categories with Article 1.1 and shell articles in Zero-Prefix layout with zero PRO badges", () => {
-    const { container } = render(<GuidesSidebar />);
+  it("renders dynamic topics and filters posts inside sidebar quick filter", () => {
+    render(<GuidesSidebar topics={MOCK_TOPICS} />);
+    expect(screen.getByRole("link", { name: /1\. Cẩm Nang Đầu Tay/i })).toBeDefined();
+    expect(screen.getByRole("link", { name: /2\. Thông Tin Các Phe/i })).toBeDefined();
 
-    const group1Btn = screen.getByRole("button", {
-      name: /1\. Cẩm Nang Đầu Tay/i,
-    });
-    expect(group1Btn.getAttribute("data-state")).toBe("open");
-
-    // All 9 Categories are accessible
+    const searchInput = screen.getByPlaceholderText(/Lọc nhanh bài viết/i);
+    fireEvent.change(searchInput, { target: { value: "Desert Prince" } });
+    expect(screen.getByText(/1 kết quả/i)).toBeDefined();
     expect(
-      screen.getByRole("button", { name: /2\. Thông Tin Các Phe/i })
+      screen.getByRole("link", { name: /Bản Đồ Tổng Quan/i })
     ).toBeDefined();
-    expect(
-      screen.getByRole("button", { name: /3\. Công Trình & Xây Dựng/i })
-    ).toBeDefined();
-    expect(
-      screen.getByRole("button", { name: /9\. Bảng Số Liệu Gốc/i })
-    ).toBeDefined();
-
-    // 1.1 is rendered in Group 1
-    expect(screen.getByRole("link", { name: /1\.1/i })).toBeDefined();
-
-    // Codex link is hidden while isCodexPublished() === false
-    expect(screen.queryByTestId("sidebar-codex-link")).toBeNull();
-    expect(screen.queryByTestId("sidebar-rail-codex-link")).toBeNull();
-
-    // Zero PRO badges in sidebar and zero zone header text
-    expect(container.querySelector('[title="PRO"]')).toBeNull();
-    expect(screen.queryByText(/PHÂN KHU/i)).toBeNull();
   });
 
   it("toggles desktop sidebar collapsed rail and persists state to localStorage", () => {
-    render(<GuidesSidebar />);
+    render(<GuidesSidebar topics={MOCK_TOPICS} />);
     const collapseBtn = screen.getByRole("button", {
       name: /Thu gọn danh mục/i,
     });
     fireEvent.click(collapseBtn);
 
-    expect(
-      window.localStorage.getItem("tophub_guides_sidebar_collapsed")
-    ).toBe("1");
+    expect(window.localStorage.getItem("tophub_guides_sidebar_collapsed")).toBe("1");
     expect(
       screen.getByRole("button", { name: /Mở rộng danh mục/i })
     ).toBeDefined();
   });
 
-  it("automatically collapses the desktop sidebar to w-14 icon rail when Article 1.1 link is clicked", () => {
-    render(<GuidesSidebar />);
-
-    const articleLink = screen.getByRole("link", {
-      name: /1\.1/i,
-    });
-    fireEvent.click(articleLink);
-
-    expect(
-      window.localStorage.getItem("tophub_guides_sidebar_collapsed")
-    ).toBe("1");
-    expect(
-      screen.getByRole("button", { name: /Mở rộng danh mục/i })
-    ).toBeDefined();
-  });
-
-  it("expands the sidebar to Group 1 when its category icon button is clicked in the collapsed w-14 rail", () => {
-    window.localStorage.setItem("tophub_guides_sidebar_collapsed", "1");
-    render(<GuidesSidebar />);
-
-    const group1RailBtn = screen.getByRole("button", {
-      name: /1\. Cẩm Nang Đầu Tay/i,
-    });
-    fireEvent.click(group1RailBtn);
-
-    expect(
-      window.localStorage.getItem("tophub_guides_sidebar_collapsed")
-    ).toBe("0");
-    const group1AccordionBtn = screen.getByRole("button", {
-      name: /1\. Cẩm Nang Đầu Tay/i,
-    });
-    expect(group1AccordionBtn.getAttribute("data-state")).toBe("open");
-  });
-
-  it("renders clean main titles without English parenthetical clutter in the w-64 sidebar while preserving full title tooltip", () => {
-    render(<GuidesSidebar />);
-    const articleLink = screen.getByRole("link", { name: /1\.1/i });
-    expect(articleLink.getAttribute("title")).toContain(
-      "Bản Đồ Tổng Quan & Lộ Trình Khởi Đầu Chuẩn Meta"
-    );
-    expect(articleLink.textContent).not.toContain("(");
-  });
-
-  it("searches published articles via searchPublishedGuides", () => {
-    render(<GuidesSidebar />);
-    const searchInput = screen.getByPlaceholderText(/Tìm tướng, sự kiện/i);
-
-    fireEvent.change(searchInput, { target: { value: "Desert Prince" } });
-    expect(screen.getByText(/\d+ kết quả/i)).toBeDefined();
-    expect(screen.getByRole("link", { name: /1\.1/i })).toBeDefined();
-  });
-
-  it("enforces Google MD3 Phase 3.1 standards: px-3 sm:px-6 mobile shell gutter, 44px touch targets, 16px mobile search input, and zero sub-12px classes across GuidesShell, CompactUidStatusPill, and GuidesSidebar", () => {
+  it("enforces Google MD3 standards: px-3 sm:px-6 gutter, text-base search input, and zero sub-12px classes", () => {
     const { container } = render(
-      <GuidesShell locale="vi">
+      <GuidesShell locale="vi" topics={MOCK_TOPICS}>
         <div data-testid="shell-child">Child Content</div>
       </GuidesShell>
     );
@@ -188,9 +162,8 @@ describe("GuidesSidebar v3.0 (Phase 1 Published Visibility Filter, Zero PRO Badg
     const shellRoot = container.firstElementChild as HTMLElement;
     expect(shellRoot.className).toContain("px-3");
     expect(shellRoot.className).toContain("sm:px-6");
-    expect(screen.queryByTestId("guides-feedback-top-bar")).toBeNull();
 
-    const searchInput = screen.getByPlaceholderText(/Tìm tướng, sự kiện/i);
+    const searchInput = screen.getByPlaceholderText(/Lọc nhanh bài viết/i);
     expect(searchInput.className).toContain("text-base");
     expect(searchInput.className).toContain("h-11");
 

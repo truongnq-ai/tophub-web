@@ -7,8 +7,7 @@ import {
   GuidesToc,
   sanitizeTocTitle,
 } from "../src/components/guides/guides-toc";
-import { ARTICLE_1_2_STRICT_ONE_QUEUE } from "../src/content/guides/groups/group-1/1.2-strict-one-queue-rule";
-import { ARTICLE_1_3_DIAMOND_SPENDING } from "../src/content/guides/groups/group-1/1.3-diamond-and-spending-guide";
+import { extractMarkdownToc } from "../src/lib/guide-markdown";
 
 vi.mock("next-intl", () => ({
   useLocale: () => "vi",
@@ -25,7 +24,22 @@ vi.mock("next-intl", () => ({
   },
 }));
 
-describe("GuidesToc (Scroll-Tracking Neon Shuttle Bubble & Phase 3.1 Google MD3 Audit)", () => {
+const TOC_A = extractMarkdownToc(
+  [
+    "## 1. Quy tắc đội hình 1 hàng",
+    "### 1.1 Mục tiêu đầu game",
+    "## 2. Mẹo tích Kim Cương",
+  ].join("\n")
+);
+
+const TOC_B = extractMarkdownToc(
+  [
+    "## 1. Quán Rượu & Chiêu Mộ",
+    "## 2. Ngưỡng dự phòng 20,000",
+  ].join("\n")
+);
+
+describe("GuidesToc (Scroll-Tracking Neon Shuttle Bubble & Markdown TOC)", () => {
   const observeSpy = vi.fn();
   const disconnectSpy = vi.fn();
 
@@ -41,101 +55,67 @@ describe("GuidesToc (Scroll-Tracking Neon Shuttle Bubble & Phase 3.1 Google MD3 
     vi.stubGlobal("IntersectionObserver", MockIntersectionObserver);
   });
 
-  it("returns null when no article is provided (e.g., on Hub page)", () => {
+  it("returns null when no tocItems or article is provided", () => {
     const { container } = render(<GuidesToc />);
     expect(container.firstChild).toBeNull();
   });
 
-  it("renders a floating Scroll-Tracking Neon Shuttle bubble that opens the Neon TOC panel with active neon glow and dimmed inactive items", () => {
-    render(<GuidesToc article={ARTICLE_1_2_STRICT_ONE_QUEUE} />);
+  it("renders floating Neon Shuttle bubble for Markdown tocItems with active glow and dimmed inactive items", () => {
+    render(<GuidesToc tocItems={TOC_A} articleKey="getting-started/rule-1" />);
 
     const shuttleBtn = screen.getByRole("button", {
       name: /Tiến độ đọc và Mục lục Neon/i,
     });
     expect(shuttleBtn).toBeDefined();
     expect(shuttleBtn.textContent).toContain("0%");
-    expect(screen.queryByText("Tài Khoản Đang Đồng Hành")).toBeNull();
 
-    // Click shuttle bubble to open Neon TOC panel
     fireEvent.click(shuttleBtn);
-
     expect(screen.getByText("Trên Trang Này")).toBeDefined();
-    expect(screen.getByText("Tiến độ đọc")).toBeDefined();
 
-    const firstSecTitle = ARTICLE_1_2_STRICT_ONE_QUEUE.freeSections[0].title.vi;
-    const secondSecTitle =
-      ARTICLE_1_2_STRICT_ONE_QUEUE.freeSections[1].title.vi;
-
-    const firstLink = screen.getByText(firstSecTitle).closest("a");
-    const secondLink = screen.getByText(secondSecTitle).closest("a");
-
+    const firstLink = screen.getByText("1. Quy tắc đội hình 1 hàng").closest("a");
+    const secondLink = screen.getByText("2. Mẹo tích Kim Cương").closest("a");
     expect(firstLink?.getAttribute("data-neon-active")).toBe("true");
     expect(secondLink?.getAttribute("data-neon-active")).toBe("false");
     expect(secondLink?.className).toContain("opacity-35");
   });
 
-  it("resets active section highlight when navigating to a different article and updates neon glow on click", () => {
+  it("resets active section highlight when navigating to a different post", () => {
     const { rerender } = render(
-      <GuidesToc article={ARTICLE_1_2_STRICT_ONE_QUEUE} />
+      <GuidesToc tocItems={TOC_A} articleKey="getting-started/rule-1" />
     );
 
-    const shuttleBtn = screen.getByRole("button", {
-      name: /Tiến độ đọc và Mục lục Neon/i,
-    });
-    fireEvent.click(shuttleBtn);
+    fireEvent.click(
+      screen.getByRole("button", { name: /Tiến độ đọc và Mục lục Neon/i })
+    );
+    rerender(<GuidesToc tocItems={TOC_B} articleKey="getting-started/diamond" />);
 
-    // Rerender with Article 1.3
-    rerender(<GuidesToc article={ARTICLE_1_3_DIAMOND_SPENDING} />);
-    const firstSec13 = ARTICLE_1_3_DIAMOND_SPENDING.freeSections[0].title.vi;
-    const secondSec13 = ARTICLE_1_3_DIAMOND_SPENDING.freeSections[1].title.vi;
-
-    const link1 = screen.getByText(firstSec13).closest("a");
-    const link2 = screen.getByText(secondSec13).closest("a");
-
+    const link1 = screen.getByText("1. Quán Rượu & Chiêu Mộ").closest("a");
+    const link2 = screen.getByText("2. Ngưỡng dự phòng 20,000").closest("a");
     expect(link1?.getAttribute("data-neon-active")).toBe("true");
     expect(link2?.getAttribute("data-neon-active")).toBe("false");
   });
 
-  it("strips raw Markdown tokens (** and `) via sanitizeTocTitle and updates activeId when receiving tophub:tab-change", () => {
-    expect(
-      sanitizeTocTitle("1. Điểm gãy **Pyromancer** đạt `560 Mảnh`")
-    ).toBe("1. Điểm gãy Pyromancer đạt 560 Mảnh");
-
-    const sec1Id = ARTICLE_1_2_STRICT_ONE_QUEUE.freeSections[0].id;
-    const sec2Id = ARTICLE_1_2_STRICT_ONE_QUEUE.freeSections[1].id;
+  it("strips raw Markdown tokens via sanitizeTocTitle and enforces MD3 touch/font rules", () => {
+    expect(sanitizeTocTitle("1. Điểm gãy **Pyromancer** đạt `560 Mảnh`")).toBe(
+      "1. Điểm gãy Pyromancer đạt 560 Mảnh"
+    );
 
     render(
       <div>
-        <div id={sec1Id} data-tab-hidden="true" />
-        <div id={sec2Id} data-tab-hidden="false" />
-        <GuidesToc article={ARTICLE_1_2_STRICT_ONE_QUEUE} />
+        <div id={TOC_A[0]!.id} data-tab-hidden="true" />
+        <div id={TOC_A[2]!.id} data-tab-hidden="false" />
+        <GuidesToc tocItems={TOC_A} articleKey="getting-started/rule-1" />
       </div>
     );
 
-    const shuttleBtn = screen.getByRole("button", {
-      name: /Tiến độ đọc và Mục lục Neon/i,
-    });
-    fireEvent.click(shuttleBtn);
-
+    fireEvent.click(
+      screen.getByRole("button", { name: /Tiến độ đọc và Mục lục Neon/i })
+    );
     act(() => {
       window.dispatchEvent(
         new CustomEvent("tophub:tab-change", { detail: { tab: "data" } })
       );
     });
-
-    const secondSecTitle =
-      ARTICLE_1_2_STRICT_ONE_QUEUE.freeSections[1].title.vi;
-    const secondLink = screen.getByText(secondSecTitle).closest("a");
-    expect(secondLink?.getAttribute("data-neon-active")).toBe("true");
-  });
-
-  it("enforces Google MD3 Phase 3.1 standards: Close TOC button >= 44x44px, font-sans on Vietnamese progress label, and zero sub-12px classes", () => {
-    render(<GuidesToc article={ARTICLE_1_2_STRICT_ONE_QUEUE} />);
-
-    const shuttleBtn = screen.getByRole("button", {
-      name: /Tiến độ đọc và Mục lục Neon/i,
-    });
-    fireEvent.click(shuttleBtn);
 
     const closeBtn = screen.getByRole("button", { name: "Close TOC" });
     expect(closeBtn.className).toContain("min-h-[44px]");

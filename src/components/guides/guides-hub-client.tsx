@@ -1,163 +1,133 @@
 "use client";
 
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import {
-  Sprout,
-  ShieldAlert,
-  Castle,
-  Flame,
-  CalendarClock,
-  ShoppingBag,
-  Swords,
-  Sparkles,
-  Table2,
-  BookOpen,
+  AlertTriangle,
   ArrowRight,
-  Clock,
-  Calculator,
+  BookOpen,
+  RefreshCw,
+  Search,
+  X,
 } from "lucide-react";
-import { useTranslations } from "next-intl";
 import { Link } from "@/i18n/routing";
-import { getPublishedCategories } from "@/content/guides/registry";
-import type {
-  GuideArticle,
-  GuideCategory,
-  GuideLocale,
-} from "@/content/guides/types";
+import { getPublicGuideTopicsAction } from "@/actions/guides";
+import type { GuideLocale } from "@/content/guides/types";
+import type { GuideSortOption, PublicGuideTopicItem } from "@/types/api";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { cn } from "@/lib/utils";
+import { resolveGuideIcon } from "./guide-icon-map";
+import { resolveLocalizedTopicName } from "./guide-locale-utils";
+import { GuidePostCard } from "./guide-post-card";
 import { GuidesHubSidebar } from "./guides-hub-sidebar";
 import { GuidesHubMobileDrawer } from "./guides-hub-mobile-drawer";
 import { GuideCommentsSection } from "./guide-comments-section";
-import { cn } from "@/lib/utils";
 
 interface GuidesHubClientProps {
   locale: GuideLocale;
+  initialTopics?: PublicGuideTopicItem[];
+  initialLoadError?: string | null;
 }
 
-const CATEGORY_ICONS: Record<string, React.ElementType> = {
-  Sprout,
-  ShieldAlert,
-  Castle,
-  Flame,
-  CalendarClock,
-  ShoppingBag,
-  Swords,
-  Sparkles,
-  Table2,
-};
+const SORT_OPTIONS: Array<{
+  id: GuideSortOption;
+  labelVi: string;
+  labelEn: string;
+}> = [
+  { id: "latest", labelVi: "Mới nhất", labelEn: "Latest" },
+  { id: "views", labelVi: "Đọc nhiều nhất", labelEn: "Most Viewed" },
+  { id: "likes", labelVi: "Like nhiều nhất", labelEn: "Most Liked" },
+  {
+    id: "interactions",
+    labelVi: "Tương tác nhiều nhất",
+    labelEn: "Most Discussed",
+  },
+];
 
-const SECTION_CALCULATOR_LINKS: Record<
-  number,
-  Array<{ titleVi: string; titleEn: string; href: string }>
-> = {
-  1: [
-    {
-      titleVi: "Máy Tính Mảnh Nâng Sao Anh Hùng",
-      titleEn: "Hero Star Promotion Calculator",
-      href: "/calculators/hero-stars",
-    },
-    {
-      titleVi: "Máy Tính Chi Phí Thức Tỉnh Tướng Đỏ",
-      titleEn: "Mythic Hero Awakening Calculator",
-      href: "/calculators/hero-awakening",
-    },
-  ],
-  2: [
-    {
-      titleVi: "Máy Tính Mảnh Nâng Sao",
-      titleEn: "Hero Star Calculator",
-      href: "/calculators/hero-stars",
-    },
-    {
-      titleVi: "Máy Tính Điểm Thiên Phú Tướng",
-      titleEn: "Hero Traits Calculator",
-      href: "/calculators/hero-traits",
-    },
-    {
-      titleVi: "Máy Tính Thức Tỉnh Tướng Đỏ",
-      titleEn: "Hero Awakening Calculator",
-      href: "/calculators/hero-awakening",
-    },
-  ],
-  3: [
-    {
-      titleVi: "Máy Tính Xây Dựng & Tài Nguyên Lâu Đài (C1–C40)",
-      titleEn: "Castle Construction Calculator",
-      href: "/calculators/construction",
-    },
-  ],
-  4: [
-    {
-      titleVi: "Máy Tính Công Nghệ Viện Nghiên Cứu",
-      titleEn: "Technology Research Calculator",
-      href: "/calculators/technology",
-    },
-  ],
-  5: [
-    {
-      titleVi: "Máy Tính Rèn Trang Bị",
-      titleEn: "Gear Enhance Calculator",
-      href: "/calculators/gear-enhance",
-    },
-    {
-      titleVi: "Máy Tính Mảnh Nâng Sao",
-      titleEn: "Hero Star Calculator",
-      href: "/calculators/hero-stars",
-    },
-  ],
-  6: [
-    {
-      titleVi: "Máy Tính Xây Dựng Lâu Đài",
-      titleEn: "Castle Construction Calculator",
-      href: "/calculators/construction",
-    },
-  ],
-  7: [
-    {
-      titleVi: "Máy Tính Rèn & Cường Hóa Trang Bị",
-      titleEn: "Gear Enhance Calculator",
-      href: "/calculators/gear-enhance",
-    },
-    {
-      titleVi: "Máy Tính Tiến Cấp Trang Bị",
-      titleEn: "Gear Promotion Calculator",
-      href: "/calculators/gear-promotion",
-    },
-    {
-      titleVi: "Máy Tính Trang Bị Lãnh Chúa",
-      titleEn: "Lord Gear Calculator",
-      href: "/calculators/lord-gear",
-    },
-  ],
-  8: [
-    {
-      titleVi: "Máy Tính Cổ Ngữ",
-      titleEn: "Runes Calculator",
-      href: "/calculators/runes",
-    },
-    {
-      titleVi: "Máy Tính Thánh Vật",
-      titleEn: "Relics Calculator",
-      href: "/calculators/relics",
-    },
-  ],
-  9: [
-    {
-      titleVi: "Mở Toàn Bộ 10 Công Cụ Tính Toán TopHub",
-      titleEn: "Open All 10 TopHub Calculators",
-      href: "/calculators",
-    },
-  ],
-};
+export function GuidesHubClient({
+  locale,
+  initialTopics = [],
+  initialLoadError = null,
+}: GuidesHubClientProps) {
+  const [topics, setTopics] = useState<PublicGuideTopicItem[]>(initialTopics);
+  const [sort, setSort] = useState<GuideSortOption>("latest");
+  const [searchInput, setSearchInput] = useState("");
+  const [activeSearch, setActiveSearch] = useState("");
+  const [isLoading, setIsLoading] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(initialLoadError);
+  const [activeSectionId, setActiveSectionId] = useState(
+    initialTopics[0] ? `sec-${initialTopics[0].slug}` : ""
+  );
 
-export function GuidesHubClient({ locale }: GuidesHubClientProps) {
-  const t = useTranslations("Guides");
-  const categories = useMemo(() => getPublishedCategories(), []);
-  const [activeSectionId, setActiveSectionId] = useState("sec-1");
-
-  // Scrollspy observer for 9 master sections
   useEffect(() => {
-    if (typeof window === "undefined" || !("IntersectionObserver" in window)) {
+    setTopics(initialTopics);
+    setLoadError(initialLoadError);
+    if (initialTopics[0]) {
+      setActiveSectionId(`sec-${initialTopics[0].slug}`);
+    }
+  }, [initialTopics, initialLoadError]);
+
+  const fetchTopics = useCallback(
+    async (nextSort: GuideSortOption, nextSearch: string) => {
+      setIsLoading(true);
+      setLoadError(null);
+      try {
+        const res = await getPublicGuideTopicsAction({
+          sort: nextSort,
+          limit: 6,
+          search: nextSearch || undefined,
+        });
+        if (!res.success || !res.data) {
+          setLoadError(
+            res.error?.message ||
+              (locale === "vi"
+                ? "Không thể tải danh sách cẩm nang. Vui lòng thử lại."
+                : "Failed to load guides directory. Please retry.")
+          );
+          return;
+        }
+        setTopics(res.data.topics);
+        if (res.data.topics[0]) {
+          setActiveSectionId(`sec-${res.data.topics[0].slug}`);
+        }
+      } catch {
+        setLoadError(
+          locale === "vi"
+            ? "Lỗi kết nối máy chủ. Vui lòng thử lại."
+            : "Network error while loading guides. Please retry."
+        );
+      } finally {
+        setIsLoading(false);
+      }
+    },
+    [locale]
+  );
+
+  const handleSortChange = (nextSort: GuideSortOption) => {
+    setSort(nextSort);
+    void fetchTopics(nextSort, activeSearch);
+  };
+
+  const handleSearchSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    const trimmed = searchInput.trim();
+    setActiveSearch(trimmed);
+    void fetchTopics(sort, trimmed);
+  };
+
+  const handleClearSearch = () => {
+    setSearchInput("");
+    setActiveSearch("");
+    void fetchTopics(sort, "");
+  };
+
+  useEffect(() => {
+    if (
+      typeof window === "undefined" ||
+      !("IntersectionObserver" in window) ||
+      topics.length === 0
+    ) {
       return;
     }
 
@@ -170,218 +140,242 @@ export function GuidesHubClient({ locale }: GuidesHubClientProps) {
           }
         }
       },
-      {
-        rootMargin: "-20% 0px -70% 0px",
-        threshold: 0,
-      }
+      { rootMargin: "-20% 0px -70% 0px", threshold: 0 }
     );
 
-    categories.forEach((cat, index) => {
-      const sectionId = `sec-${cat.displayOrder ?? index + 1}`;
-      const el = document.getElementById(sectionId);
+    topics.forEach((topic) => {
+      const el = document.getElementById(`sec-${topic.slug}`);
       if (el) observer.observe(el);
     });
 
     return () => observer.disconnect();
-  }, [categories]);
+  }, [topics]);
 
   return (
     <div className="space-y-6 pb-16">
-      {/* Streamlined Editorial Header (Minimalist & Compact, Zero Clutter) */}
-      <header className="space-y-1 pb-3 border-b border-border/50">
-        <h1 className="font-heading font-black text-xl sm:text-2xl text-foreground tracking-tight">
-          {locale === "vi"
-            ? "Cẩm Nang Chiến Thuật & Bảng Số Liệu Chuẩn Hóa"
-            : "Tactical Guides & Min-Max Master Data"}
-        </h1>
-        <p className="font-sans text-xs sm:text-sm text-muted-foreground italic">
-          {locale === "vi"
-            ? "Cẩm nang thực chiến và dữ liệu tra cứu chính xác dành cho người chơi Top Heroes."
-            : "Tactical gameplay guides and reference data for Top Heroes players."}
-        </p>
+      <header className="space-y-4 pb-4 border-b border-border/60">
+        <div className="space-y-1">
+          <h1 className="font-heading font-black text-xl sm:text-2xl lg:text-3xl text-foreground tracking-tight">
+            {locale === "vi"
+              ? "Cẩm Nang Chiến Thuật & Thảo Luận Top Heroes"
+              : "Top Heroes Tactical Guides & Discussions"}
+          </h1>
+          <p className="font-sans text-sm sm:text-base text-muted-foreground leading-relaxed">
+            {locale === "vi"
+              ? "Hệ thống chuyên đề cập nhật liên tục từ dữ liệu game: chọn chủ đề để xem bài viết nổi bật hoặc thảo luận cùng cộng đồng."
+              : "Continuously updated strategy topics from real game data: browse top guides by topic or join community discussions."}
+          </p>
+        </div>
+
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
+          <form
+            onSubmit={handleSearchSubmit}
+            className="flex items-center gap-2 w-full md:max-w-md"
+          >
+            <div className="relative flex-1">
+              <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+              <Input
+                type="search"
+                value={searchInput}
+                onChange={(e) => setSearchInput(e.target.value)}
+                placeholder={
+                  locale === "vi"
+                    ? "Tìm tiêu đề, sự kiện, tướng..."
+                    : "Search guide title, event, hero..."
+                }
+                aria-label={
+                  locale === "vi" ? "Tìm kiếm cẩm nang" : "Search guides"
+                }
+                className="h-11 pl-9 pr-9 rounded-xl bg-card border-border/70 text-base sm:text-sm"
+              />
+              {searchInput && (
+                <button
+                  type="button"
+                  onClick={handleClearSearch}
+                  aria-label={
+                    locale === "vi" ? "Xóa tìm kiếm" : "Clear search"
+                  }
+                  className="absolute right-2 top-1/2 -translate-y-1/2 h-8 w-8 flex items-center justify-center rounded-lg text-muted-foreground hover:text-foreground cursor-pointer"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              )}
+            </div>
+            <Button
+              type="submit"
+              variant="outline"
+              disabled={isLoading}
+              className="min-h-[44px] px-4 rounded-xl font-sans font-semibold text-sm cursor-pointer"
+            >
+              {locale === "vi" ? "Tìm" : "Search"}
+            </Button>
+          </form>
+
+          <div
+            role="group"
+            aria-label={
+              locale === "vi" ? "Sắp xếp bài viết" : "Sort guide posts"
+            }
+            className="flex items-center gap-1.5 overflow-x-auto pb-1 md:pb-0"
+          >
+            {SORT_OPTIONS.map((opt) => {
+              const active = sort === opt.id;
+              return (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => handleSortChange(opt.id)}
+                  aria-pressed={active}
+                  className={cn(
+                    "shrink-0 min-h-[44px] px-3.5 rounded-xl text-xs sm:text-sm font-sans font-semibold transition-colors cursor-pointer",
+                    active
+                      ? "bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/40"
+                      : "bg-muted/40 text-muted-foreground hover:text-foreground hover:bg-muted/70 border border-transparent"
+                  )}
+                >
+                  {locale === "vi" ? opt.labelVi : opt.labelEn}
+                </button>
+              );
+            })}
+          </div>
+        </div>
       </header>
 
-      {/* Main 2-Column Responsive Layout */}
+      {loadError && (
+        <div
+          role="alert"
+          className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 rounded-2xl border border-rose-500/40 bg-rose-500/10 p-4 text-sm font-sans text-rose-700 dark:text-rose-300"
+        >
+          <div className="flex items-center gap-2.5">
+            <AlertTriangle className="h-4 w-4 shrink-0" />
+            <span>{loadError}</span>
+          </div>
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => void fetchTopics(sort, activeSearch)}
+            className="min-h-[44px] border-rose-500/40 hover:bg-rose-500/15 text-sm font-sans font-semibold gap-2 cursor-pointer"
+          >
+            <RefreshCw className={cn("h-4 w-4", isLoading && "animate-spin")} />
+            <span>{locale === "vi" ? "Thử lại" : "Retry"}</span>
+          </Button>
+        </div>
+      )}
+
       <div className="flex items-start gap-8">
-        {/* Left Column: Master Sticky Sidebar (Desktop ~280px) */}
         <GuidesHubSidebar
-          categories={categories}
+          topics={topics}
           activeSectionId={activeSectionId}
           onSelectSection={setActiveSectionId}
           locale={locale}
         />
 
-        {/* Right Column: 9 Master Sections (Stacked 1..9) */}
-        <div className="min-w-0 flex-1 space-y-10">
-          {categories.map((category, index) => {
-            const sectionNumber = category.displayOrder ?? index + 1;
-            const sectionId = `sec-${sectionNumber}`;
-            const IconComponent =
-              CATEGORY_ICONS[category.iconName] ?? BookOpen;
-            const calculatorLinks =
-              SECTION_CALCULATOR_LINKS[sectionNumber] ?? [];
+        <div className="min-w-0 flex-1 space-y-8">
+          {topics.length === 0 && !loadError ? (
+            <div className="rounded-3xl border border-border/70 bg-card/60 p-8 text-center space-y-2">
+              <BookOpen className="h-8 w-8 mx-auto text-amber-500/70" />
+              <p className="font-heading font-bold text-base text-foreground">
+                {locale === "vi"
+                  ? "Chưa có chuyên mục nào được hiển thị."
+                  : "No guide topics are currently available."}
+              </p>
+            </div>
+          ) : (
+            topics.map((topic) => {
+              const sectionId = `sec-${topic.slug}`;
+              const IconComponent = resolveGuideIcon(topic.icon_name);
+              const { name, desc } = resolveLocalizedTopicName(topic, locale);
 
-            return (
-              <section
-                key={category.slug}
-                id={sectionId}
-                data-testid={`hub-section-${sectionNumber}`}
-                className="scroll-mt-24 card-rpg rounded-3xl p-5 sm:p-7 space-y-6 border border-border/70 bg-card/70 backdrop-blur"
-              >
-                {/* Section Header: Zero-Prefix Clean Title */}
-                <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-border/60">
-                  <div className="flex items-center gap-3">
-                    <div className="h-10 w-10 rounded-2xl bg-amber-500/10 border border-amber-500/20 flex items-center justify-center shrink-0">
-                      <IconComponent className="h-5 w-5 text-amber-500" />
+              return (
+                <section
+                  key={topic.id}
+                  id={sectionId}
+                  data-testid={`hub-topic-${topic.slug}`}
+                  className="scroll-mt-24 rounded-3xl p-4 sm:p-6 space-y-5 border border-border/70 bg-card/75 backdrop-blur"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-border/60">
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div className="h-10 w-10 rounded-2xl bg-amber-500/10 border border-amber-500/20 flex items-center justify-center shrink-0">
+                        <IconComponent className="h-5 w-5 text-amber-500" />
+                      </div>
+                      <div className="min-w-0">
+                        <h2 className="font-heading font-black text-lg sm:text-xl text-foreground truncate">
+                          <Link
+                            href={`/guides/${topic.slug}`}
+                            className="hover:text-amber-500 transition-colors"
+                          >
+                            {name}
+                          </Link>
+                        </h2>
+                        <p className="font-sans text-sm text-muted-foreground line-clamp-1">
+                          {desc}
+                        </p>
+                      </div>
                     </div>
-                    <div>
-                      <h2 className="font-heading font-black text-lg sm:text-xl text-foreground">
-                        {category.title[locale]}
-                      </h2>
-                      <p className="font-sans text-xs sm:text-sm text-muted-foreground line-clamp-1">
-                        {category.description[locale]}
-                      </p>
-                    </div>
+
+                    <Badge
+                      variant="outline"
+                      className="text-xs font-sans font-semibold border-border/80 gap-1"
+                    >
+                      <span className="font-mono font-bold">
+                        {topic.total_posts}
+                      </span>
+                      <span>
+                        {locale === "vi" ? "bài viết" : "articles"}
+                      </span>
+                    </Badge>
                   </div>
 
-                  <Badge
-                    variant="outline"
-                    className="font-mono text-xs font-bold border-border/80"
-                  >
-                    {category.articles.length}{" "}
-                    {locale === "vi" ? "bài viết" : "articles"}
-                  </Badge>
-                </div>
-
-                {/* Article Cards Grid */}
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
-                  {category.articles.map((article) => {
-                    const isPublished = article.status === "published";
-
-                    return (
-                      <Link
-                        key={article.slug}
-                        href={`/guides/${category.slug}/${article.slug}`}
-                        className={cn(
-                          "group flex flex-col justify-between p-4 rounded-2xl border transition-all text-xs sm:text-sm min-h-[96px]",
-                          isPublished
-                            ? "bg-amber-500/5 border-amber-500/30 hover:border-amber-500 hover:bg-amber-500/10 shadow-xs"
-                            : "bg-card/50 border-border/60 hover:border-amber-500/40 hover:bg-card/80"
-                        )}
-                      >
-                        <div className="space-y-1.5">
-                          <div className="flex items-center justify-between gap-2">
-                            <span className="font-mono text-xs font-bold text-amber-500">
-                              #{article.displayCode ?? article.code}
-                            </span>
-
-                            {isPublished ? (
-                              <Badge
-                                variant="outline"
-                                className="font-sans text-xs font-bold bg-amber-500/15 border-amber-500/30 text-amber-600 dark:text-amber-400 flex items-center gap-1"
-                              >
-                                <BookOpen className="h-3 w-3" />
-                                <span>
-                                  {locale === "vi" ? "Đọc ngay" : "Read Now"}
-                                </span>
-                              </Badge>
-                            ) : (
-                              <Badge
-                                variant="outline"
-                                className="font-sans text-xs font-medium border-border text-muted-foreground flex items-center gap-1"
-                              >
-                                <Clock className="h-3 w-3" />
-                                <span>
-                                  {locale === "vi"
-                                    ? "Sắp ra mắt"
-                                    : "Coming Soon"}
-                                </span>
-                              </Badge>
-                            )}
-                          </div>
-
-                          <h3 className="font-heading font-bold text-sm sm:text-base text-foreground group-hover:text-amber-500 transition-colors line-clamp-1">
-                            {article.title[locale]}
-                          </h3>
-
-                          <p className="font-sans text-xs text-muted-foreground line-clamp-2 leading-relaxed">
-                            {article.summary[locale]}
-                          </p>
-                        </div>
-
-                        <div className="pt-3 flex items-center justify-between text-xs text-muted-foreground/80 font-sans">
-                          <span className="flex items-center gap-1">
-                            <Clock className="h-3.5 w-3.5 text-amber-500/70" />
-                            <span>
-                              {article.readingMinutes}{" "}
-                              {locale === "vi" ? "phút đọc" : "min read"}
-                            </span>
-                          </span>
-
-                          <span className="inline-flex items-center gap-1 font-bold text-amber-600 dark:text-amber-400 group-hover:translate-x-0.5 transition-transform">
-                            <span>
-                              {isPublished
-                                ? locale === "vi"
-                                  ? "Vào đọc"
-                                  : "Read"
-                                : locale === "vi"
-                                  ? "Xem dàn ý"
-                                  : "Preview"}
-                            </span>
-                            <ArrowRight className="h-3.5 w-3.5" />
-                          </span>
-                        </div>
-                      </Link>
-                    );
-                  })}
-                </div>
-
-                {/* Section Calculators CTA Strip */}
-                {calculatorLinks.length > 0 && (
-                  <div
-                    data-testid={`section-${sectionNumber}-calculators`}
-                    className="p-3.5 rounded-2xl bg-amber-500/5 border border-amber-500/20 flex flex-wrap items-center justify-between gap-3 text-xs"
-                  >
-                    <div className="flex items-center gap-2 text-amber-600 dark:text-amber-400 font-sans font-bold">
-                      <Calculator className="h-4 w-4 shrink-0" />
-                      <span>
-                        {locale === "vi"
-                          ? "Công cụ tính toán liên kết cho chuyên mục này:"
-                          : "Related calculators for this topic:"}
-                      </span>
-                    </div>
-
-                    <div className="flex flex-wrap items-center gap-2">
-                      {calculatorLinks.map((calc) => (
-                        <Link
-                          key={calc.href}
-                          href={calc.href}
-                          className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl border border-amber-500/30 bg-amber-500/10 hover:bg-amber-500/20 text-amber-600 dark:text-amber-400 font-sans font-bold text-xs min-h-[36px] transition-all"
-                        >
-                          <span>
-                            {locale === "vi" ? calc.titleVi : calc.titleEn}
-                          </span>
-                          <ArrowRight className="h-3 w-3" />
-                        </Link>
+                  {topic.posts.length === 0 ? (
+                    <p className="rounded-2xl bg-muted/35 px-4 py-4 text-sm font-sans text-muted-foreground">
+                      {activeSearch
+                        ? locale === "vi"
+                          ? "Không có bài viết nào khớp từ khóa trong chuyên mục này."
+                          : "No matching articles found in this topic."
+                        : locale === "vi"
+                          ? "Chủ đề này chưa có bài viết mới. Admin đang cập nhật nội dung."
+                          : "No articles published in this topic yet."}
+                    </p>
+                  ) : (
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+                      {topic.posts.map((post) => (
+                        <GuidePostCard
+                          key={post.id}
+                          post={post}
+                          topicSlug={topic.slug}
+                          locale={locale}
+                        />
                       ))}
                     </div>
+                  )}
+
+                  <div className="flex justify-end pt-1">
+                    <Link
+                      href={`/guides/${topic.slug}`}
+                      className="inline-flex items-center gap-1.5 min-h-[44px] px-4 rounded-xl bg-amber-500/10 hover:bg-amber-500/20 text-amber-700 dark:text-amber-300 font-sans font-bold text-sm transition-colors"
+                    >
+                      <span>
+                        {locale === "vi"
+                          ? `Xem tất cả ${topic.total_posts} bài viết`
+                          : `View all ${topic.total_posts} articles`}
+                      </span>
+                      <ArrowRight className="h-4 w-4" />
+                    </Link>
                   </div>
-                )}
-              </section>
-            );
-          })}
+                </section>
+              );
+            })
+          )}
         </div>
       </div>
 
-      {/* Floating Bottom Drawer for Mobile Viewports */}
       <GuidesHubMobileDrawer
-        categories={categories}
+        topics={topics}
         activeSectionId={activeSectionId}
         onSelectSection={setActiveSectionId}
         locale={locale}
       />
 
-      {/* Unified Guide Discussion Hub (100% Free & Clean) */}
       <GuideCommentsSection
         pageKey="guides:hub"
         locale={locale}

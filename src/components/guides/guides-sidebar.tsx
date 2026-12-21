@@ -1,47 +1,21 @@
 "use client";
 
-import React, { useState, useMemo, useEffect, useRef } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import {
-  Sprout,
-  ShieldAlert,
-  CalendarClock,
-  Map,
-  Swords,
-  Sparkles,
-  ShoppingBag,
-  Castle,
-  Search,
-  X,
   BookOpen,
-  Flame,
+  ChevronRight,
+  Menu,
   PanelLeftClose,
   PanelLeftOpen,
-  Database,
+  Search,
+  X,
 } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import { Link, usePathname } from "@/i18n/routing";
-import { useUidSession } from "@/hooks/use-uid-session";
-import {
-  getPublishedCategories,
-  getPublishedGuideZones,
-  isCodexPublished,
-  searchPublishedGuides,
-} from "@/content/guides/registry";
-import {
-  EVENT_CATALOG_PLAYBOOKS_DATA,
-  filterCatalogEvents,
-} from "@/content/guides/event-playbooks-data";
-import type {
-  GuideBadgeType,
-  GuideCategoryIconName,
-  GuideLocale,
-} from "@/content/guides/types";
-import {
-  Accordion,
-  AccordionContent,
-  AccordionItem,
-  AccordionTrigger,
-} from "@/components/ui/accordion";
+import type { GuideLocale } from "@/content/guides/types";
+import type { PublicGuideTopicItem } from "@/types/api";
+import { Input } from "@/components/ui/input";
+import { Button } from "@/components/ui/button";
 import {
   Sheet,
   SheetContent,
@@ -49,600 +23,306 @@ import {
   SheetTitle,
   SheetTrigger,
 } from "@/components/ui/sheet";
-import { Input } from "@/components/ui/input";
-import { Button } from "@/components/ui/button";
-import { CompactUidStatusPill } from "./compact-uid-status-pill";
-import { splitArticleTitle } from "./guide-article-renderer";
 import { cn } from "@/lib/utils";
+import { CompactUidStatusPill } from "./compact-uid-status-pill";
+import { resolveGuideIcon } from "./guide-icon-map";
+import {
+  resolveLocalizedPostSummary,
+  resolveLocalizedTopicName,
+} from "./guide-locale-utils";
 
 const SIDEBAR_COLLAPSED_STORAGE_KEY = "tophub_guides_sidebar_collapsed";
 
-const categoryIcons: Record<GuideCategoryIconName, React.ElementType> = {
-  Sprout,
-  ShieldAlert,
-  CalendarClock,
-  Map,
-  Swords,
-  Sparkles,
-  ShoppingBag,
-  Castle,
-  Flame,
-};
-
-function renderArticleIndicator(badge: GuideBadgeType) {
-  if (badge === "HOT") {
-    return (
-      <span
-        title="HOT"
-        className="inline-flex items-center justify-center rounded-md bg-rose-500/15 border border-rose-500/30 px-1.5 py-0.5 text-xs font-sans font-bold text-rose-600 dark:text-rose-400 shrink-0"
-      >
-        <Flame className="h-3 w-3 fill-current" />
-      </span>
-    );
-  }
-  return null;
+interface GuidesSidebarProps {
+  topics?: PublicGuideTopicItem[];
 }
 
-interface SidebarContentProps {
-  onNavigate?: () => void;
-  onSelectArticle?: () => void;
-  onCollapseDesktop?: () => void;
-  preferredCategorySlug?: string | null;
-}
-
-function SidebarNavigationTree({
+function SidebarBody({
+  topics,
   onNavigate,
-  onSelectArticle,
   onCollapseDesktop,
-  preferredCategorySlug,
-}: SidebarContentProps) {
+}: {
+  topics: PublicGuideTopicItem[];
+  onNavigate?: () => void;
+  onCollapseDesktop?: () => void;
+}) {
   const t = useTranslations("Guides");
   const rawLocale = useLocale();
   const locale: GuideLocale = rawLocale === "en" ? "en" : "vi";
   const pathname = usePathname();
-  const categories = useMemo(() => getPublishedCategories(), []);
-  const codexPublished = isCodexPublished();
-
   const [searchQuery, setSearchQuery] = useState("");
 
-  const isCodexRoute = useMemo(() => {
-    const segments = pathname.split("/").filter(Boolean);
-    return segments[0] === "guides" && segments[1] === "codex";
-  }, [pathname]);
-
-  const activeCategorySlug = useMemo(() => {
+  const activeTopicSlug = useMemo(() => {
     const segments = pathname.split("/").filter(Boolean);
     if (segments[0] === "guides" && segments[1] && segments[1] !== "codex") {
       return segments[1];
     }
-    return "getting-started";
+    return null;
   }, [pathname]);
 
-  const [openCategory, setOpenCategory] = useState<string>(
-    preferredCategorySlug || activeCategorySlug
-  );
+  const normalizedQuery = searchQuery.trim().toLowerCase();
 
-  useEffect(() => {
-    if (preferredCategorySlug) {
-      setOpenCategory(preferredCategorySlug);
-    } else {
-      setOpenCategory(activeCategorySlug);
+  const filteredPosts = useMemo(() => {
+    if (normalizedQuery.length < 2) return [];
+    const results: Array<{
+      topicSlug: string;
+      topicName: string;
+      slug: string;
+      title: string;
+    }> = [];
+    for (const topic of topics) {
+      const { name: topicName } = resolveLocalizedTopicName(topic, locale);
+      for (const post of topic.posts) {
+        const { title, summary } = resolveLocalizedPostSummary(post, locale);
+        if (
+          title.toLowerCase().includes(normalizedQuery) ||
+          summary.toLowerCase().includes(normalizedQuery)
+        ) {
+          results.push({
+            topicSlug: topic.slug,
+            topicName,
+            slug: post.slug,
+            title,
+          });
+        }
+      }
     }
-  }, [activeCategorySlug, preferredCategorySlug]);
-
-  const searchResults = useMemo(() => {
-    if (searchQuery.trim().length < 2) return null;
-    return searchPublishedGuides(searchQuery, locale).filter(
-      (article) => article.categorySlug !== "event-playbooks"
-    );
-  }, [searchQuery, locale]);
-
-  const handleArticleClick = () => {
-    onSelectArticle?.();
-    onNavigate?.();
-  };
+    return results;
+  }, [topics, normalizedQuery, locale]);
 
   return (
-    <div className="space-y-3.5">
-      {/* Compact UID Companion Status Pill (DEC-UX-02) */}
-      <CompactUidStatusPill onNavigate={onNavigate} />
-
-      {/* Quick Search Box + Optional Desktop Collapse Trigger */}
-      <div className="flex items-center gap-1.5">
-        <div className="relative flex-1">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-amber-500" />
-          <Input
-            type="text"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder={t("searchPlaceholder")}
-            className="pl-9 pr-9 h-11 min-h-[44px] rounded-xl bg-background/80 text-base sm:text-sm border-border/80 focus-visible:ring-amber-500/30 focus-visible:border-amber-500"
-          />
-          {searchQuery && (
-            <button
-              type="button"
-              onClick={() => setSearchQuery("")}
-              aria-label={t("clearSearch")}
-              className="absolute right-0 top-1/2 -translate-y-1/2 inline-flex h-11 w-11 min-h-[44px] min-w-[44px] items-center justify-center rounded-xl text-muted-foreground hover:text-foreground"
-            >
-              <X className="h-4 w-4" />
-            </button>
-          )}
-        </div>
+    <div className="space-y-4">
+      <div className="flex items-center justify-between gap-2 px-1">
+        <Link
+          href="/guides"
+          onClick={onNavigate}
+          className="inline-flex items-center gap-2 font-heading font-black text-sm text-amber-600 dark:text-amber-400 hover:text-amber-500 transition-colors min-h-[44px]"
+        >
+          <BookOpen className="h-4 w-4 shrink-0" />
+          <span>{t("backToHub")}</span>
+        </Link>
 
         {onCollapseDesktop && (
           <Button
             type="button"
-            variant="outline"
+            variant="ghost"
             size="icon"
             onClick={onCollapseDesktop}
+            className="h-10 w-10 rounded-xl text-muted-foreground hover:text-foreground cursor-pointer"
             aria-label={t("collapseSidebar")}
             title={t("collapseSidebar")}
-            className="h-11 w-11 min-h-[44px] min-w-[44px] shrink-0 rounded-xl border-border/80 bg-card/60 text-muted-foreground hover:text-amber-500 hover:border-amber-500/40"
           >
             <PanelLeftClose className="h-4 w-4" />
           </Button>
         )}
       </div>
 
-      {/* Overview Hub Link */}
-      <Link
-        href="/guides"
-        onClick={onNavigate}
-        className={cn(
-          "flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-sm font-bold transition-all min-h-[44px] border",
-          pathname === "/guides"
-            ? "bg-amber-500/15 text-amber-600 dark:text-amber-400 border-amber-500/35 shadow-sm"
-            : "border-border/60 bg-card/40 text-muted-foreground hover:text-foreground hover:bg-muted/50"
+      <CompactUidStatusPill locale={locale} />
+
+      <div className="relative">
+        <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+        <Input
+          type="search"
+          value={searchQuery}
+          onChange={(e) => setSearchQuery(e.target.value)}
+          placeholder={
+            locale === "vi" ? "Lọc nhanh bài viết..." : "Quick filter guides..."
+          }
+          aria-label={
+            locale === "vi" ? "Lọc nhanh bài viết" : "Quick filter guides"
+          }
+          className="h-11 pl-9 pr-9 rounded-xl bg-muted/40 border-border/70 text-base sm:text-sm"
+        />
+        {searchQuery && (
+          <button
+            type="button"
+            onClick={() => setSearchQuery("")}
+            aria-label={t("clearSearch")}
+            className="absolute right-2 top-1/2 -translate-y-1/2 h-8 w-8 flex items-center justify-center rounded-lg text-muted-foreground hover:text-foreground cursor-pointer"
+          >
+            <X className="h-4 w-4" />
+          </button>
         )}
-      >
-        <BookOpen className="h-4 w-4 text-amber-500 shrink-0" />
-        <span>{t("backToHub")}</span>
-      </Link>
+      </div>
 
-      {/* Tier-2 Game Codex & Item Compendium Link (Only when published) */}
-      {codexPublished && (
-        <Link
-          href="/guides/codex"
-          data-testid="sidebar-codex-link"
-          aria-current={isCodexRoute ? "page" : undefined}
-          onClick={onNavigate}
-          className={cn(
-            "flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl text-sm font-bold transition-all min-h-[44px] border",
-            isCodexRoute
-              ? "bg-amber-500/15 text-amber-600 dark:text-amber-400 border-amber-500/35 shadow-sm"
-              : "border-border/60 bg-card/40 text-muted-foreground hover:text-foreground hover:bg-muted/50"
-          )}
-        >
-          <span className="flex items-center gap-2.5 min-w-0">
-            <Database className="h-4 w-4 text-amber-500 shrink-0" />
-            <span className="truncate">{t("sidebarCodexLink")}</span>
-          </span>
-          <span className="rounded-md bg-amber-500/15 border border-amber-500/30 px-2 py-0.5 font-mono text-xs font-bold text-amber-500 shrink-0">
-            3.4K+
-          </span>
-        </Link>
-      )}
-
-      {/* Instant Search Results View */}
-      {searchResults !== null ? (
-        <div className="space-y-2 pt-1">
-          <div className="flex items-center justify-between px-1">
-            <span className="text-xs font-sans font-bold text-amber-600 dark:text-amber-400">
-              {t("searchResultsCount", { count: searchResults.length })}
-            </span>
-            <button
-              type="button"
-              onClick={() => setSearchQuery("")}
-              className="inline-flex items-center min-h-[44px] px-2 text-xs font-sans font-medium text-muted-foreground hover:text-foreground underline"
-            >
-              {t("clearSearch")}
-            </button>
+      {normalizedQuery.length >= 2 ? (
+        <div className="space-y-1.5">
+          <div className="px-2 text-xs font-sans font-semibold text-muted-foreground">
+            {t("searchResultsCount", { count: filteredPosts.length })}
           </div>
-
-          {searchResults.length > 0 ? (
-            <div className="space-y-1">
-              {searchResults.map((article) => {
-                const href = `/guides/${article.categorySlug}/${article.slug}`;
-                const isActive = pathname === href;
-                const cleanMainTitle = splitArticleTitle(
-                  article.title[locale]
-                ).mainTitle;
-                return (
-                  <Link
-                    key={`${article.categorySlug}/${article.slug}`}
-                    href={href}
-                    onClick={handleArticleClick}
-                    title={article.title[locale]}
-                    className={cn(
-                      "flex items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-xs sm:text-sm transition-all min-h-[44px] border",
-                      isActive
-                        ? "bg-amber-500/15 text-amber-600 dark:text-amber-400 border-amber-500/30 font-bold"
-                        : "border-border/50 bg-card/50 text-foreground/90 hover:border-amber-500/30"
-                    )}
-                  >
-                    <div className="overflow-hidden flex items-center gap-1.5 min-w-0">
-                      <span className="font-mono text-xs font-bold text-amber-500 shrink-0">
-                        {article.displayCode ?? article.code}
-                      </span>
-                      <span className="line-clamp-1">{cleanMainTitle}</span>
-                    </div>
-                    {renderArticleIndicator(article.badge)}
-                  </Link>
-                );
-              })}
-            </div>
+          {filteredPosts.length === 0 ? (
+            <p className="px-2 py-3 text-sm font-sans text-muted-foreground">
+              {t("searchNoResults")}
+            </p>
           ) : (
-            <div className="rounded-2xl border border-dashed border-border/80 p-4 text-center space-y-2.5">
-              <p className="text-xs sm:text-sm text-muted-foreground">
-                {t("searchNoResults")}
-              </p>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={() => setSearchQuery("")}
-                className="text-xs h-11 min-h-[44px] px-4 rounded-xl"
-              >
-                {t("clearSearch")}
-              </Button>
-            </div>
+            <ul className="space-y-1">
+              {filteredPosts.map((item) => (
+                <li key={`${item.topicSlug}/${item.slug}`}>
+                  <Link
+                    href={`/guides/${item.topicSlug}/${item.slug}`}
+                    onClick={onNavigate}
+                    className="flex flex-col gap-0.5 rounded-xl px-3 py-2.5 min-h-[44px] hover:bg-amber-500/10 transition-colors"
+                  >
+                    <span className="text-sm font-heading font-bold text-foreground line-clamp-1">
+                      {item.title}
+                    </span>
+                    <span className="text-xs font-sans text-muted-foreground line-clamp-1">
+                      {item.topicName}
+                    </span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
           )}
         </div>
       ) : (
-        /* Published Categories Single-Accordion (Zero-Prefix Clean UI) */
-        <Accordion
-          type="single"
-          collapsible
-          value={openCategory}
-          onValueChange={setOpenCategory}
-          className="space-y-1.5"
+        <nav
+          aria-label={
+            locale === "vi" ? "Danh mục chủ đề cẩm nang" : "Guide topic directory"
+          }
+          className="space-y-1"
         >
-          {categories.map((category) => {
-            const Icon = categoryIcons[category.iconName] || BookOpen;
-            const isCategoryActive = activeCategorySlug === category.slug;
-            const displayOrder = category.displayOrder ?? category.order;
-            const categoryDisplayLabel = /^\d+\./.test(category.title[locale])
-              ? category.title[locale]
-              : `${displayOrder}. ${category.title[locale]}`;
-
+          {topics.map((topic) => {
+            const Icon = resolveGuideIcon(topic.icon_name);
+            const { name } = resolveLocalizedTopicName(topic, locale);
+            const isActive = activeTopicSlug === topic.slug;
             return (
-              <AccordionItem
-                key={category.slug}
-                value={category.slug}
+              <Link
+                key={topic.id}
+                href={`/guides/${topic.slug}`}
+                onClick={onNavigate}
                 className={cn(
-                  "rounded-xl border px-2 transition-colors",
-                  isCategoryActive
-                    ? "border-amber-500/35 bg-amber-500/5 dark:bg-card/80"
-                    : "border-border/60 bg-card/35"
+                  "flex items-center justify-between gap-2 rounded-xl px-3 py-2.5 min-h-[44px] text-sm font-sans transition-colors",
+                  isActive
+                    ? "bg-amber-500/15 text-amber-600 dark:text-amber-400 font-bold"
+                    : "text-foreground/90 hover:bg-muted/50 font-medium"
                 )}
               >
-                <AccordionTrigger className="py-2.5 hover:no-underline min-h-[44px]">
-                  <div className="flex items-center gap-2 text-left pr-1.5 min-w-0">
-                    <div
-                      className={cn(
-                        "flex h-6 w-6 items-center justify-center rounded-lg shrink-0",
-                        isCategoryActive
-                          ? "bg-amber-500 text-slate-950"
-                          : "bg-amber-500/15 text-amber-500"
-                      )}
-                    >
-                      <Icon className="h-3.5 w-3.5" />
-                    </div>
-                    <span className="font-heading font-bold text-xs sm:text-sm text-foreground leading-snug line-clamp-1">
-                      {categoryDisplayLabel}
-                    </span>
-                  </div>
-                </AccordionTrigger>
-
-                      <AccordionContent className="pb-2 pt-0.5">
-                        <div className="space-y-1 pl-2 border-l border-border/70 ml-2.5">
-                          {category.slug === "event-playbooks" ? (
-                            <div className="space-y-2">
-                              {(
-                                [
-                                  {
-                                    id: "stage_1" as const,
-                                    labelVi: "Giai đoạn 1: Tân thủ (Ngày 1–39)",
-                                    labelEn: "Stage 1: Early Server (Days 1–39)",
-                                  },
-                                  {
-                                    id: "stage_2" as const,
-                                    labelVi: "Giai đoạn 2: Chu kỳ Tuần & 10 Tuần",
-                                    labelEn: "Stage 2: Weekly & 10-Week Cycle",
-                                  },
-                                  {
-                                    id: "stage_3" as const,
-                                    labelVi: "Giai đoạn 3: Mùa S1–S3 & Lễ Hội",
-                                    labelEn: "Stage 3: Seasons S1–S3 & Festivals",
-                                  },
-                                ] as const
-                              ).map((stageGroup) => {
-                                const stageEvents = filterCatalogEvents(
-                                  EVENT_CATALOG_PLAYBOOKS_DATA,
-                                  stageGroup.id,
-                                  ""
-                                );
-                                return (
-                                  <div
-                                    key={stageGroup.id}
-                                    data-testid={`sidebar-event-stage-group-${stageGroup.id}`}
-                                    className="space-y-1"
-                                  >
-                                    <div className="px-2 py-1 text-xs font-heading font-bold text-amber-600 dark:text-amber-400">
-                                      {locale === "vi"
-                                        ? `${stageGroup.labelVi} (${stageEvents.length})`
-                                        : `${stageGroup.labelEn} (${stageEvents.length})`}
-                                    </div>
-                                    <div className="max-h-44 overflow-y-auto space-y-1 pr-1">
-                                      {stageEvents.map((ev) => (
-                                        <Link
-                                          key={ev.id}
-                                          href={`/guides/event-playbooks?event=${ev.id}`}
-                                          data-testid={`sidebar-event-item-${ev.id}`}
-                                          title={ev.name[locale]}
-                                          onClick={() => {
-                                            if (typeof window !== "undefined") {
-                                              window.dispatchEvent(
-                                                new CustomEvent(
-                                                  "tophub:select-event",
-                                                  { detail: { eventId: ev.id } }
-                                                )
-                                              );
-                                            }
-                                            handleArticleClick();
-                                          }}
-                                          className="w-full text-left flex items-center justify-between gap-1.5 rounded-lg px-2.5 py-1.5 text-xs text-muted-foreground hover:text-foreground hover:bg-muted/50 transition-colors min-h-[44px] cursor-pointer"
-                                        >
-                                          <span className="line-clamp-1">
-                                            {ev.name[locale]}
-                                          </span>
-                                        </Link>
-                                      ))}
-                                    </div>
-                                  </div>
-                                );
-                              })}
-                            </div>
-                          ) : (
-                            category.articles.map((article) => {
-                              const href = `/guides/${category.slug}/${article.slug}`;
-                              const isArticleActive = pathname === href;
-                              const cleanMainTitle = splitArticleTitle(
-                                article.title[locale]
-                              ).mainTitle;
-                              const displayCode =
-                                article.displayCode ?? article.code;
-
-                              return (
-                                <Link
-                                  key={article.slug}
-                                  href={href}
-                                  onClick={handleArticleClick}
-                                  title={article.title[locale]}
-                                  className={cn(
-                                    "flex items-center justify-between gap-1.5 rounded-lg px-2.5 py-2 text-xs sm:text-sm transition-all min-h-[44px]",
-                                    isArticleActive
-                                      ? "bg-amber-500/15 text-amber-600 dark:text-amber-400 font-bold border border-amber-500/30"
-                                      : "text-muted-foreground hover:text-foreground hover:bg-muted/50"
-                                  )}
-                                >
-                                  <span className="line-clamp-1 leading-snug min-w-0">
-                                    <strong className="font-mono text-xs text-amber-500 mr-1.5">
-                                      {displayCode}
-                                    </strong>
-                                    {cleanMainTitle}
-                                  </span>
-                                  {renderArticleIndicator(article.badge)}
-                                </Link>
-                              );
-                            })
-                          )}
-                        </div>
-                      </AccordionContent>
-                    </AccordionItem>
-                  );
-                })}
-        </Accordion>
+                <span className="flex items-center gap-2.5 min-w-0">
+                  <Icon
+                    className={cn(
+                      "h-4 w-4 shrink-0",
+                      isActive ? "text-amber-500" : "text-muted-foreground"
+                    )}
+                  />
+                  <span className="truncate">{name}</span>
+                </span>
+                <span className="inline-flex items-center gap-1 shrink-0">
+                  <span className="font-mono text-xs px-1.5 py-0.5 rounded-md bg-muted/60 text-muted-foreground">
+                    {topic.total_posts}
+                  </span>
+                  <ChevronRight className="h-3.5 w-3.5 text-muted-foreground" />
+                </span>
+              </Link>
+            );
+          })}
+        </nav>
       )}
     </div>
   );
 }
 
-export function GuidesSidebar() {
+export function GuidesSidebar({ topics = [] }: GuidesSidebarProps) {
   const t = useTranslations("Guides");
   const rawLocale = useLocale();
   const locale: GuideLocale = rawLocale === "en" ? "en" : "vi";
   const pathname = usePathname();
-  const { activeAccount, isLoaded } = useUidSession();
-
+  const [isCollapsed, setIsCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
-  const [desktopCollapsed, setDesktopCollapsed] = useState(false);
-  const [preferredCategorySlug, setPreferredCategorySlug] = useState<
-    string | null
-  >(null);
-  const prevPathnameRef = useRef<string>(pathname);
-  const categories = getPublishedCategories();
-  const codexPublished = isCodexPublished();
 
   useEffect(() => {
     try {
-      const saved = window.localStorage.getItem(SIDEBAR_COLLAPSED_STORAGE_KEY);
-      if (saved === "1") {
-        setDesktopCollapsed(true);
+      if (window.localStorage.getItem(SIDEBAR_COLLAPSED_STORAGE_KEY) === "1") {
+        setIsCollapsed(true);
       }
     } catch {
-      // Ignore storage errors
+      // Ignore storage access errors
     }
   }, []);
 
-  const toggleDesktopCollapsed = (collapsed: boolean) => {
-    setDesktopCollapsed(collapsed);
-    try {
-      window.localStorage.setItem(
-        SIDEBAR_COLLAPSED_STORAGE_KEY,
-        collapsed ? "1" : "0"
-      );
-    } catch {
-      // Ignore storage errors
-    }
-  };
-
-  useEffect(() => {
-    if (prevPathnameRef.current !== pathname) {
-      prevPathnameRef.current = pathname;
-      const segments = pathname.split("/").filter(Boolean);
-      const isArticleRoute = segments[0] === "guides" && segments.length >= 3;
-      if (isArticleRoute) {
-        setPreferredCategorySlug(null);
-        toggleDesktopCollapsed(true);
+  const toggleCollapsed = () => {
+    setIsCollapsed((prev) => {
+      const next = !prev;
+      try {
+        window.localStorage.setItem(
+          SIDEBAR_COLLAPSED_STORAGE_KEY,
+          next ? "1" : "0"
+        );
+      } catch {
+        // Ignore storage access errors
       }
-    }
-  }, [pathname]);
-
-  const handleDesktopSelectArticle = () => {
-    setPreferredCategorySlug(null);
-    toggleDesktopCollapsed(true);
+      return next;
+    });
   };
 
-  const handleExpandCategoryFromRail = (categorySlug: string) => {
-    setPreferredCategorySlug(categorySlug);
-    toggleDesktopCollapsed(false);
-  };
+  // On /guides hub, Hub uses its own sticky directory sidebar so avoid double sidebar
+  const isHubRoute = pathname === "/guides" || pathname === "/en/guides";
+  if (isHubRoute) {
+    return null;
+  }
 
   return (
     <>
-      {/* Mobile Drawer Trigger Bar (< 1024px) with inline UID indicator */}
-      <div className="lg:hidden mb-3">
+      <div className="lg:hidden mb-2">
         <Sheet open={mobileOpen} onOpenChange={setMobileOpen}>
           <SheetTrigger asChild>
             <Button
+              type="button"
               variant="outline"
-              className="w-full justify-between min-h-[44px] rounded-2xl border-amber-500/30 bg-card/85 px-4 font-heading font-bold text-xs sm:text-sm"
+              className="w-full justify-between min-h-[44px] rounded-xl border-border/70 bg-card/80 text-sm font-sans font-semibold cursor-pointer"
             >
-              <span className="flex items-center gap-2 min-w-0">
-                <BookOpen className="h-4 w-4 text-amber-500 shrink-0" />
-                <span className="truncate">{t("mobileMenuBtn")}</span>
-              </span>
-              <span className="flex items-center gap-2 shrink-0">
-                {isLoaded && activeAccount && (
-                  <span className="inline-flex items-center gap-1 rounded-md bg-emerald-500/15 px-2 py-0.5 font-sans text-xs font-bold text-emerald-600 dark:text-emerald-400">
-                    <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
-                    Bot
-                  </span>
-                )}
-                <span className="font-sans text-xs font-semibold text-amber-600 dark:text-amber-400">
-                  {categories.length} Topics
+              <span className="flex items-center gap-2">
+                <Menu className="h-4 w-4 text-amber-500" />
+                <span>
+                  {locale === "vi"
+                    ? `Danh Mục Chủ Đề (${topics.length})`
+                    : `Topic Directory (${topics.length})`}
                 </span>
               </span>
+              <ChevronRight className="h-4 w-4 text-muted-foreground" />
             </Button>
           </SheetTrigger>
           <SheetContent
             side="left"
-            className="w-[min(320px,calc(100vw-2rem))] sm:w-[360px] overflow-y-auto bg-card/95 backdrop-blur-2xl p-5"
+            className="w-[300px] sm:w-[340px] overflow-y-auto overscroll-y-contain p-5"
           >
-            <SheetHeader className="pb-4 border-b border-border/60">
-              <SheetTitle className="flex items-center gap-2 text-left font-heading text-base">
-                <BookOpen className="h-5 w-5 text-amber-500" />
-                <span>{t("mobileMenuBtn")}</span>
+            <SheetHeader className="pb-3 border-b border-border/60 text-left">
+              <SheetTitle className="pr-8 font-heading font-black text-base text-foreground">
+                {locale === "vi" ? "Mục Lục Chủ Đề" : "Topic Directory"}
               </SheetTitle>
             </SheetHeader>
             <div className="mt-4">
-              <SidebarNavigationTree onNavigate={() => setMobileOpen(false)} />
+              <SidebarBody
+                topics={topics}
+                onNavigate={() => setMobileOpen(false)}
+              />
             </div>
           </SheetContent>
         </Sheet>
       </div>
 
-      {/* Desktop Left Sidebar (Expanded w-64 vs Collapsed w-14 Icon Rail) */}
-      <aside
-        className={cn(
-          "hidden lg:block shrink-0 transition-all duration-200",
-          desktopCollapsed ? "w-14" : "w-64"
-        )}
-      >
-        <div className="sticky top-20 max-h-[calc(100vh-6rem)] overflow-y-auto pr-1 pb-8">
-          {desktopCollapsed ? (
-            <div className="flex flex-col items-center gap-2 rounded-2xl border border-border/70 bg-card/50 p-2">
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon"
-                onClick={() => toggleDesktopCollapsed(false)}
-                aria-label={t("expandSidebar")}
-                title={t("expandSidebar")}
-                className="h-11 w-11 min-h-[44px] min-w-[44px] rounded-xl text-amber-500 hover:bg-amber-500/15"
-              >
-                <PanelLeftOpen className="h-4 w-4" />
-              </Button>
-
-              <Link
-                href="/guides"
-                title={t("backToHub")}
-                className={cn(
-                  "flex h-11 w-11 min-h-[44px] min-w-[44px] items-center justify-center rounded-xl border transition-colors",
-                  pathname === "/guides"
-                    ? "border-amber-500/40 bg-amber-500/15 text-amber-500"
-                    : "border-transparent text-muted-foreground hover:bg-muted/60 hover:text-foreground"
-                )}
-              >
-                <BookOpen className="h-4 w-4" />
-              </Link>
-
-              {codexPublished && (
-                <Link
-                  href="/guides/codex"
-                  data-testid="sidebar-rail-codex-link"
-                  title={t("sidebarCodexLink")}
-                  className={cn(
-                    "flex h-11 w-11 min-h-[44px] min-w-[44px] items-center justify-center rounded-xl border transition-colors",
-                    pathname.startsWith("/guides/codex")
-                      ? "border-amber-500/40 bg-amber-500/15 text-amber-500"
-                      : "border-transparent text-muted-foreground hover:bg-muted/60 hover:text-foreground"
-                  )}
-                >
-                  <Database className="h-4 w-4" />
-                </Link>
-              )}
-
-              <div className="h-px w-8 bg-border/70 my-0.5" />
-
-              {categories.map((category) => {
-                const Icon = categoryIcons[category.iconName] || BookOpen;
-                const isActive = pathname.startsWith(`/guides/${category.slug}`);
-                const displayOrder = category.displayOrder ?? category.order;
-                const label = /^\d+\./.test(category.title[locale])
-                  ? category.title[locale]
-                  : `${displayOrder}. ${category.title[locale]}`;
-
-                return (
-                  <button
-                    key={category.slug}
-                    type="button"
-                    onClick={() => handleExpandCategoryFromRail(category.slug)}
-                    aria-label={label}
-                    title={label}
-                    className={cn(
-                      "flex h-11 w-11 min-h-[44px] min-w-[44px] items-center justify-center rounded-xl border transition-colors cursor-pointer",
-                      isActive
-                        ? "border-amber-500/40 bg-amber-500 text-slate-950 shadow-sm"
-                        : "border-transparent text-muted-foreground hover:bg-amber-500/10 hover:text-amber-500"
-                    )}
-                  >
-                    <Icon className="h-4 w-4" />
-                  </button>
-                );
-              })}
-            </div>
-          ) : (
-            <SidebarNavigationTree
-              preferredCategorySlug={preferredCategorySlug}
-              onSelectArticle={handleDesktopSelectArticle}
-              onCollapseDesktop={() => toggleDesktopCollapsed(true)}
-            />
-          )}
+      {isCollapsed ? (
+        <div className="hidden lg:block sticky top-24 self-start">
+          <Button
+            type="button"
+            variant="outline"
+            size="icon"
+            onClick={toggleCollapsed}
+            aria-label={t("expandSidebar")}
+            title={t("expandSidebar")}
+            className="h-11 w-11 rounded-2xl border-border/70 bg-card/80 cursor-pointer"
+          >
+            <PanelLeftOpen className="h-4 w-4 text-amber-500" />
+          </Button>
         </div>
-      </aside>
+      ) : (
+        <aside className="hidden lg:block w-72 shrink-0 sticky top-24 self-start rounded-2xl border border-border/70 bg-card/80 backdrop-blur p-4">
+          <SidebarBody
+            topics={topics}
+            onCollapseDesktop={toggleCollapsed}
+          />
+        </aside>
+      )}
     </>
   );
 }
