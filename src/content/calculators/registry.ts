@@ -1285,8 +1285,8 @@ export const CALCULATOR_ZONES: CalculatorZone[] = [
           en: "8. Construction & Tech",
         },
         description: {
-          vi: "Tính Gỗ, Đá, Ruby, Tinh Chất Rồng nâng Lâu Đài Chính (Lv.10–40 & B1–B6), Viện Huy Hoàng mở Lính T11 và Dân Làng.",
-          en: "Calculate Timber, Stone, Ruby, and Dragon Essence for Main Castle (Lv.10–40 & B1–B6), Brilliance Institute T11 Troops, and Villagers.",
+          vi: "Tính Gỗ, Đá, Ruby, Tinh Chất Rồng nâng Lâu Đài Chính & 44 công trình Thành Chính Cố Định (Lv.1–40 & HH1–HH8).",
+          en: "Calculate Timber, Stone, Ruby, and Dragon Essence for Main Castle & 44 permanent Main City buildings (Lv.1–40 & B1–B8).",
         },
         tools: [
           {
@@ -1303,12 +1303,12 @@ export const CALCULATOR_ZONES: CalculatorZone[] = [
               en: "8.1 Construction & Multi-Queue Planner (Lv.1–40 & Brilliance 1–8)",
             },
             summary: {
-              vi: "Tính Gỗ, Đá, Ruby, Tinh Chất Rồng, thời gian xây dựng và dây chuyền công trình điều kiện cho từng cấp Lâu Đài Chính đến Huy Hoàng 6 (B6).",
-              en: "Calculate Timber, Stone, Ruby, Dragon Essence, build duration, and prerequisite buildings for every Main Castle level up to Brilliance 6 (B6).",
+              vi: "Tính Gỗ, Đá, Ruby, Tinh Chất Rồng, vật phẩm đặc biệt, thời gian xây dựng và dây chuyền điều kiện cho 44 công trình Thành Chính Cố Định đến Huy Hoàng 8 (B8).",
+              en: "Calculate Timber, Stone, Ruby, Dragon Essence, special items, build duration, and prerequisite buildings for 44 permanent Main City buildings up to Brilliance 8 (B8).",
             },
             dataSourceTab: {
-              vi: "Tab Castle — Bảng Lâu Đài Chính Lv.10–40 & B1–B6",
-              en: "Castle Tab — Main Castle Lv.10–40 & Brilliance 1–6",
+              vi: "44 Công Trình Thành Chính Cố Định — Lv.1–40 & Huy Hoàng 1–8",
+              en: "44 Permanent Main City Buildings — Lv.1–40 & Brilliance 1–8",
             },
             materials: [
               CALCULATOR_MATERIALS.timber,
