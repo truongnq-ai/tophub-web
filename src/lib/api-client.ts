@@ -63,6 +63,18 @@ import type {
   AdminRevokeProInput,
   AdminRevokeProResponse,
   SystemHealthStatus,
+  GuideSortOption,
+  PublicGuideTopicsResponse,
+  PublicGuideTopicPostsResponse,
+  PublicGuidePostDetailResponse,
+  GuidesSitemapResponse,
+  AdminGuideTopicItem,
+  AdminGuidePostItem,
+  AdminGuidePostsListResponse,
+  AdminCreateGuideTopicInput,
+  AdminUpdateGuideTopicInput,
+  AdminCreateGuidePostInput,
+  AdminUpdateGuidePostInput,
 } from "@/types/api";
 
 
@@ -996,6 +1008,198 @@ export const apiClient = {
         method: "POST",
         headers: { Authorization: `Bearer ${token}` },
         body: JSON.stringify(payload),
+      }
+    ),
+
+  // Dynamic Guides Public & Admin Endpoints
+  getPublicGuideTopics: (params?: {
+    sort?: GuideSortOption;
+    limit?: number;
+    search?: string;
+  }) => {
+    const qs = new URLSearchParams();
+    if (params?.sort) qs.set("sort", params.sort);
+    if (params?.limit) qs.set("limit", String(params.limit));
+    if (params?.search) qs.set("search", params.search);
+    const suffix = qs.toString() ? `?${qs.toString()}` : "";
+    return apiFetch<PublicGuideTopicsResponse>(`/api/v1/guides/topics${suffix}`, {
+      next: { revalidate: 60, tags: ["guides"] },
+    } as RequestInit);
+  },
+
+  getPublicGuideTopicPosts: (
+    topicSlug: string,
+    params?: {
+      sort?: GuideSortOption;
+      page?: number;
+      limit?: number;
+      q?: string;
+    }
+  ) => {
+    const qs = new URLSearchParams();
+    if (params?.sort) qs.set("sort", params.sort);
+    if (params?.page) qs.set("page", String(params.page));
+    if (params?.limit) qs.set("limit", String(params.limit));
+    if (params?.q) qs.set("q", params.q);
+    const suffix = qs.toString() ? `?${qs.toString()}` : "";
+    return apiFetch<PublicGuideTopicPostsResponse>(
+      `/api/v1/guides/topics/${encodeURIComponent(topicSlug)}/posts${suffix}`,
+      {
+        next: { revalidate: 60, tags: ["guides"] },
+      } as RequestInit
+    );
+  },
+
+  getPublicGuidePostDetail: (
+    topicSlug: string,
+    postSlug: string,
+    viewerUid?: string
+  ) => {
+    const qs = viewerUid ? `?viewer_uid=${encodeURIComponent(viewerUid)}` : "";
+    return apiFetch<PublicGuidePostDetailResponse>(
+      `/api/v1/guides/posts/${encodeURIComponent(topicSlug)}/${encodeURIComponent(postSlug)}${qs}`,
+      {
+        cache: "no-store",
+      }
+    );
+  },
+
+  recordGuidePostView: (
+    postId: string,
+    clientHeaders?: Record<string, string>
+  ) =>
+    apiFetch<{ view_count: number; counted: boolean }>(
+      `/api/v1/guides/posts/${encodeURIComponent(postId)}/view`,
+      {
+        method: "POST",
+        headers: clientHeaders ?? {},
+        cache: "no-store",
+      }
+    ),
+
+  toggleGuidePostLike: (postId: string, uid: string) =>
+    apiFetch<{ liked: boolean; like_count: number }>(
+      `/api/v1/guides/posts/${encodeURIComponent(postId)}/like`,
+      {
+        method: "POST",
+        body: JSON.stringify({ uid }),
+        cache: "no-store",
+      }
+    ),
+
+  getGuidesSitemap: () =>
+    apiFetch<GuidesSitemapResponse>("/api/v1/guides/sitemap", {
+      next: { revalidate: 3600, tags: ["guides"] },
+    } as RequestInit),
+
+  getAdminGuideTopics: (token: string) =>
+    apiFetch<{ items: AdminGuideTopicItem[] }>("/api/v1/admin/guides/topics", {
+      headers: { Authorization: `Bearer ${token}` },
+      cache: "no-store",
+    }),
+
+  createAdminGuideTopic: (token: string, payload: AdminCreateGuideTopicInput) =>
+    apiFetch<AdminGuideTopicItem>("/api/v1/admin/guides/topics", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}` },
+      body: JSON.stringify(payload),
+    }),
+
+  updateAdminGuideTopic: (
+    token: string,
+    id: string,
+    payload: AdminUpdateGuideTopicInput
+  ) =>
+    apiFetch<AdminGuideTopicItem>(
+      `/api/v1/admin/guides/topics/${encodeURIComponent(id)}`,
+      {
+        method: "PATCH",
+        headers: { Authorization: `Bearer ${token}` },
+        body: JSON.stringify(payload),
+      }
+    ),
+
+  reorderAdminGuideTopics: (token: string, ids: string[]) =>
+    apiFetch<{ items: AdminGuideTopicItem[] }>(
+      "/api/v1/admin/guides/topics/reorder",
+      {
+        method: "PUT",
+        headers: { Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ ids }),
+      }
+    ),
+
+  deleteAdminGuideTopic: (token: string, id: string) =>
+    apiFetch<{ id: string }>(
+      `/api/v1/admin/guides/topics/${encodeURIComponent(id)}`,
+      {
+        method: "DELETE",
+        headers: { Authorization: `Bearer ${token}` },
+      }
+    ),
+
+  getAdminGuidePosts: (
+    token: string,
+    query?: {
+      topic_id?: string;
+      status?: string;
+      search?: string;
+      page?: number;
+      limit?: number;
+    }
+  ) => {
+    const qs = new URLSearchParams();
+    if (query?.topic_id) qs.set("topic_id", query.topic_id);
+    if (query?.status) qs.set("status", query.status);
+    if (query?.search) qs.set("search", query.search);
+    if (query?.page) qs.set("page", String(query.page));
+    if (query?.limit) qs.set("limit", String(query.limit));
+    const suffix = qs.toString() ? `?${qs.toString()}` : "";
+    return apiFetch<AdminGuidePostsListResponse>(
+      `/api/v1/admin/guides/posts${suffix}`,
+      {
+        headers: { Authorization: `Bearer ${token}` },
+        cache: "no-store",
+      }
+    );
+  },
+
+  getAdminGuidePostById: (token: string, id: string) =>
+    apiFetch<AdminGuidePostItem>(
+      `/api/v1/admin/guides/posts/${encodeURIComponent(id)}`,
+      {
+        headers: { Authorization: `Bearer ${token}` },
+        cache: "no-store",
+      }
+    ),
+
+  createAdminGuidePost: (token: string, payload: AdminCreateGuidePostInput) =>
+    apiFetch<AdminGuidePostItem>("/api/v1/admin/guides/posts", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}` },
+      body: JSON.stringify(payload),
+    }),
+
+  updateAdminGuidePost: (
+    token: string,
+    id: string,
+    payload: AdminUpdateGuidePostInput
+  ) =>
+    apiFetch<AdminGuidePostItem>(
+      `/api/v1/admin/guides/posts/${encodeURIComponent(id)}`,
+      {
+        method: "PATCH",
+        headers: { Authorization: `Bearer ${token}` },
+        body: JSON.stringify(payload),
+      }
+    ),
+
+  deleteAdminGuidePost: (token: string, id: string) =>
+    apiFetch<{ id: string }>(
+      `/api/v1/admin/guides/posts/${encodeURIComponent(id)}`,
+      {
+        method: "DELETE",
+        headers: { Authorization: `Bearer ${token}` },
       }
     ),
 };
