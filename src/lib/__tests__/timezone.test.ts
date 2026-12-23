@@ -68,4 +68,11 @@ describe("timezone utility", () => {
     const viTime = formatLocalizedTimeWithTz(sampleIso, "vi");
     expect(viTime).toContain("UTC");
   });
+
+  it("formats localized date deterministically in Asia/Ho_Chi_Minh across UTC midnight boundaries", () => {
+    // 2026-12-22T18:30:00.000Z is 2026-12-23 01:30 in UTC+7
+    const lateUtc = "2026-12-22T18:30:00.000Z";
+    expect(formatLocalizedDate(lateUtc, "vi")).toBe("23/12/2026");
+    expect(formatLocalizedDate(lateUtc, "en")).toBe("12/23/2026");
+  });
 });

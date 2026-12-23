@@ -86,8 +86,7 @@ function useArticleScrollSpy(sectionIds: string[]) {
         return;
       }
 
-      // GAP-06 & GAP-P2-11 Fix: Clamp to 100% and highlight last visible anchor when scrolled to bottom
-      if (scrollTop >= docHeight - 24) {
+      if (docHeight > 100 && scrollTop > 40 && scrollTop >= docHeight - 24) {
         setProgress(100);
         if (sectionIds.length > 0) {
           const visibleIds = sectionIds.filter((id) => {
@@ -107,6 +106,24 @@ function useArticleScrollSpy(sectionIds: string[]) {
         Math.max(0, Math.round((scrollTop / docHeight) * 100))
       );
       setProgress(pct);
+
+      const visibleEls = sectionIds
+        .map((id) => document.getElementById(id))
+        .filter(
+          (el): el is HTMLElement =>
+            Boolean(el && !el.closest('[data-tab-hidden="true"]'))
+        );
+      if (visibleEls.length > 0) {
+        let currentId = visibleEls[0].id;
+        for (const el of visibleEls) {
+          if (el.getBoundingClientRect().top <= 140) {
+            currentId = el.id;
+          } else {
+            break;
+          }
+        }
+        setActiveId(currentId);
+      }
     };
 
     const onScroll = () => {
@@ -328,12 +345,14 @@ export function GuidesToc({ article, tocItems, articleKey }: GuidesTocProps) {
 
   return (
     <div ref={rootRef} className="print:hidden">
-      {/* 1. Scroll-Tracking Neon Shuttle Bubble (Moves vertically along right edge with reading progress) */}
+      {/* 1. Scroll-Tracking Neon Shuttle Bubble (Bottom-right on <xl, dedicated right gutter on xl+) */}
       <div
-        style={{
-          top: `clamp(96px, calc(14vh + ${progress * 0.7}vh), calc(100vh - 96px))`,
-        }}
-        className="fixed right-2.5 sm:right-4 z-40 flex items-center gap-2 transition-[top] duration-200 ease-out motion-reduce:transition-none"
+        style={
+          {
+            "--shuttle-top": `clamp(96px, calc(14vh + ${progress * 0.7}vh), calc(100vh - 96px))`,
+          } as React.CSSProperties
+        }
+        className="fixed bottom-4 right-3 xl:bottom-auto xl:right-4 xl:[top:var(--shuttle-top)] z-40 flex items-center gap-2 transition-[top] duration-200 ease-out motion-reduce:transition-none"
       >
         {/* 1.8s Section Ignition Neon Toast (Unfurls to the left when entering a new section) */}
         {ignitedSectionTitle && !isOpen && (
@@ -413,7 +432,7 @@ export function GuidesToc({ article, tocItems, articleKey }: GuidesTocProps) {
       {isOpen && (
         <aside
           aria-label={t("onThisPage")}
-          className="fixed right-14 sm:right-20 top-20 z-50 w-[min(290px,calc(100vw-4.25rem))] sm:w-[340px] max-h-[calc(100vh-6rem)] flex flex-col rounded-2xl border border-amber-500/40 bg-card/95 dark:bg-slate-950/95 backdrop-blur-2xl shadow-[0_0_35px_rgba(245,158,11,0.22)] overflow-hidden animate-in fade-in zoom-in-95 duration-150"
+          className="fixed right-3 bottom-20 xl:bottom-auto xl:right-24 xl:top-20 z-50 w-[min(290px,calc(100vw-1.5rem))] sm:w-[340px] max-h-[min(70vh,calc(100vh-6rem))] flex flex-col rounded-2xl border border-amber-500/40 bg-card/95 dark:bg-slate-950/95 backdrop-blur-2xl shadow-[0_0_35px_rgba(245,158,11,0.22)] overflow-hidden animate-in fade-in zoom-in-95 duration-150"
         >
           {/* Reading Progress Header */}
           <div className="p-3.5 border-b border-border/60 space-y-2 shrink-0">

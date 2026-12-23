@@ -12,6 +12,8 @@ import { GameAssetFrame } from "./game-asset-frame";
 export interface GameEntityPopoverProps {
   readonly entity: GameAssetEntry;
   readonly locale: GuideLocale;
+  readonly horizontalAlign?: "center" | "left" | "right";
+  readonly side?: "top" | "bottom";
 }
 
 const RARITY_LABELS: Record<
@@ -36,7 +38,12 @@ const FACTION_LABELS: Record<
   neutral: { vi: "Đa Hệ", en: "Neutral" },
 };
 
-export function GameEntityPopover({ entity, locale }: GameEntityPopoverProps) {
+export function GameEntityPopover({
+  entity,
+  locale,
+  horizontalAlign = "center",
+  side = "top",
+}: GameEntityPopoverProps) {
   const isEn = locale === "en";
   const primaryName = isEn ? entity.nameEn : entity.nameVi;
   const secondaryName =
@@ -48,12 +55,19 @@ export function GameEntityPopover({ entity, locale }: GameEntityPopoverProps) {
   const factionLabel = entity.faction
     ? FACTION_LABELS[entity.faction][locale]
     : null;
+  const horizontalClass =
+    horizontalAlign === "left"
+      ? "left-0 translate-x-0"
+      : horizontalAlign === "right"
+        ? "right-0 left-auto translate-x-0"
+        : "left-1/2 -translate-x-1/2";
+  const sideClass = side === "bottom" ? "top-full mt-2" : "bottom-full mb-2";
 
   return (
     <span
       role="tooltip"
       data-testid="game-entity-popover"
-      className="pointer-events-none absolute bottom-full left-1/2 z-50 mb-2 w-[min(18rem,calc(100vw-2rem))] max-w-[calc(100vw-2rem)] -translate-x-1/2 rounded-2xl border border-amber-500/40 bg-slate-950/95 p-3.5 text-left font-sans text-xs text-slate-100 shadow-xl backdrop-blur-md"
+      className={`pointer-events-none absolute z-50 w-[min(18rem,calc(100vw-2rem))] max-w-[calc(100vw-2rem)] rounded-2xl border border-amber-500/40 bg-slate-950/95 p-3.5 text-left font-sans text-xs text-slate-100 shadow-xl backdrop-blur-md ${sideClass} ${horizontalClass}`}
     >
       <span className="flex items-start gap-2.5">
         <GameAssetFrame

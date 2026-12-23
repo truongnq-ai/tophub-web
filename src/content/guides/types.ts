@@ -7,7 +7,13 @@ export type GuideZoneId =
 
 export type GuideBadgeType = "FREE" | "PRO" | "HOT";
 
-export type CalloutVariant = "danger" | "warning" | "tip" | "rule";
+export type CalloutVariant =
+  | "danger"
+  | "warning"
+  | "tip"
+  | "rule"
+  | "note"
+  | "important";
 
 export type GuideCategoryIconName =
   | "Sprout"
