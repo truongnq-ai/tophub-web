@@ -158,6 +158,15 @@ describe("Phase 1 — Tier-1 Media Asset Registry & RPG Visual Primitives", () =
       expect(resolveEntityFromCodeToken("$0.99")).toBeUndefined();
       expect(resolveEntityFromCodeToken("Lv.40")).toBeUndefined();
 
+      // Unit rates and multi-item slash lists must NOT false-positive match an entity
+      expect(resolveEntityFromCodeToken("6.000đ/mảnh")).toBeUndefined();
+      expect(resolveEntityFromCodeToken("480đ/cái")).toBeUndefined();
+      expect(resolveEntityFromCodeToken("1.500đ/lượt")).toBeUndefined();
+      expect(resolveEntityFromCodeToken("Thú Cưng / Bí Bảo / Trang Bị")).toBeUndefined();
+      expect(resolveEntityFromCodeToken("Hồn Đá Đỏ / Soul Stone")?.id).toBe(
+        "item-soul-stone"
+      );
+
       // Table cell resolution
       expect(resolveEntityFromTableCell("🔥 Tôn Ngộ Không (Wukong)")?.id).toBe(
         "hero-wukong"
@@ -489,6 +498,48 @@ describe("Phase 1 — Tier-1 Media Asset Registry & RPG Visual Primitives", () =
           /\btext-\[(?:8|9|10|11)px\]|text-\[0\.82em\]/
         );
       }
+    });
+
+    it("clamps GameEntityPopover horizontally and flips vertically near viewport edges on narrow mobile screens", () => {
+      const wukong = getAssetById("hero-wukong")!;
+      const origInnerWidth = window.innerWidth;
+      Object.defineProperty(window, "innerWidth", {
+        configurable: true,
+        writable: true,
+        value: 375,
+      });
+
+      const { container } = render(
+        <GameInlineChip entity={wukong} locale="vi">
+          Tôn Ngộ Không
+        </GameInlineChip>
+      );
+
+      const chip = container.querySelector("code[data-entity-id]")!;
+      chip.getBoundingClientRect = () =>
+        ({
+          left: 290,
+          right: 365,
+          top: 90,
+          bottom: 112,
+          width: 75,
+          height: 22,
+          x: 290,
+          y: 90,
+          toJSON: () => ({}),
+        }) as DOMRect;
+
+      fireEvent.click(chip);
+      const popover = screen.getByTestId("game-entity-popover");
+      expect(popover.className).toContain("right-0");
+      expect(popover.className).toContain("top-full");
+      expect(popover.className).not.toContain("-translate-x-1/2");
+
+      Object.defineProperty(window, "innerWidth", {
+        configurable: true,
+        writable: true,
+        value: origInnerWidth,
+      });
     });
   });
 });

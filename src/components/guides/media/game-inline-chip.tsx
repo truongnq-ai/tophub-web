@@ -22,7 +22,24 @@ export function GameInlineChip({
   children,
 }: GameInlineChipProps) {
   const [isOpen, setIsOpen] = useState(false);
+  const [popoverAlign, setPopoverAlign] = useState<"center" | "left" | "right">("center");
+  const [popoverSide, setPopoverSide] = useState<"top" | "bottom">("top");
   const chipRef = useRef<HTMLElement | null>(null);
+
+  useEffect(() => {
+    if (!isOpen || !chipRef.current) return;
+    const rect = chipRef.current.getBoundingClientRect();
+    const halfPopover = 144;
+    const vw = window.innerWidth;
+    if (rect.left + rect.width / 2 - halfPopover < 8) {
+      setPopoverAlign("left");
+    } else if (rect.left + rect.width / 2 + halfPopover > vw - 8) {
+      setPopoverAlign("right");
+    } else {
+      setPopoverAlign("center");
+    }
+    setPopoverSide(rect.top < 220 ? "bottom" : "top");
+  }, [isOpen]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -78,7 +95,14 @@ export function GameInlineChip({
         />
       ) : null}
       {children}
-      {isOpen ? <GameEntityPopover entity={entity} locale={locale} /> : null}
+      {isOpen ? (
+        <GameEntityPopover
+          entity={entity}
+          locale={locale}
+          horizontalAlign={popoverAlign}
+          side={popoverSide}
+        />
+      ) : null}
     </code>
   );
 }
