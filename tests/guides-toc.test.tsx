@@ -132,4 +132,38 @@ describe("GuidesToc (Scroll-Tracking Neon Shuttle Bubble & Markdown TOC)", () =>
     );
     expect(source).not.toMatch(/text-\[(8|9|10|11)px\]/);
   });
+
+  it("anchors shuttle at bottom-right on mobile (<xl) and non-overlapping right gutter on xl desktop", () => {
+    render(<GuidesToc tocItems={TOC_A} articleKey="getting-started/rule-1" />);
+    const shuttleBtn = screen.getByRole("button", {
+      name: /Tiến độ đọc và Mục lục Neon/i,
+    });
+    const wrapper = shuttleBtn.parentElement;
+    expect(wrapper?.className).toContain("bottom-4");
+    expect(wrapper?.className).toContain("xl:bottom-auto");
+
+    fireEvent.click(shuttleBtn);
+    const panel = screen.getByRole("complementary", { name: "Trên Trang Này" });
+    expect(panel.className).toContain("bottom-20");
+    expect(panel.className).toContain("xl:top-20");
+    expect(panel.className).toContain("xl:right-24");
+  });
+
+  it("keeps first section active at top of page even when scrollHeight is initially small", () => {
+    render(
+      <div>
+        <div id={TOC_A[0]!.id} />
+        <div id={TOC_A[1]!.id} />
+        <div id={TOC_A[2]!.id} />
+        <GuidesToc tocItems={TOC_A} articleKey="getting-started/rule-1" />
+      </div>
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: /Tiến độ đọc và Mục lục Neon/i })
+    );
+    const firstLink = screen.getByText("1. Quy tắc đội hình 1 hàng").closest("a");
+    const lastLink = screen.getByText("2. Mẹo tích Kim Cương").closest("a");
+    expect(firstLink?.getAttribute("data-neon-active")).toBe("true");
+    expect(lastLink?.getAttribute("data-neon-active")).toBe("false");
+  });
 });

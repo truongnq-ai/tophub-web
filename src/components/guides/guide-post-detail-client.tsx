@@ -141,7 +141,12 @@ export function GuidePostDetailClient({
   );
 
   return (
-    <div className="relative min-w-0 w-full space-y-6 pb-16">
+    <div
+      className={cn(
+        "relative min-w-0 w-full space-y-6 pb-24 xl:pb-16",
+        tocItems.length > 0 && "xl:pr-28"
+      )}
+    >
       <GuidesToc
         tocItems={tocItems}
         articleKey={`${topic.slug}/${post.slug}`}
