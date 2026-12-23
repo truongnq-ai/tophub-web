@@ -164,4 +164,80 @@ describe("GuideMarkdownRenderer & guide-markdown utils (AC-GUIDE-15,16,21)", () 
     expect(firstTh?.className).toContain("sm:whitespace-nowrap");
     expect(firstTh?.className).not.toMatch(/(?:^|\s)whitespace-nowrap(?:\s|$)/);
   });
+
+  it("renders representative GAR guide Markdown with intact callouts, numbered tips, and zero wrong entity icons", () => {
+    const garMd = [
+      "---",
+      "title_vi: Cẩm Nang Sự Kiện Quân Bị Hội (GAR) — Chuẩn Đa Mùa Giải",
+      "summary_vi: Hướng dẫn tối ưu GAR.",
+      "---",
+      "",
+      "> [!NOTE]",
+      "> **Phạm vi áp dụng:** Chuẩn hóa cho **Pre-Season**, **S0 ổn định** và **Mùa giải S1+ / Lâu Đài Lv.40+**, tối ưu cho **F2P** (`$1 – $15`).",
+      "",
+      "> [!IMPORTANT]",
+      "> **Lưu ý phân tầng theo Tuổi Server:**",
+      "> 1. **Giai đoạn Pre-Season:** Thứ tự bị đảo.",
+      "> 2. **Giai đoạn S0 ổn định ➔ S1+:** Chạy lịch cố định.",
+      "> 3. **Vật phẩm & Công nghệ theo Mùa:** Gắn nhãn `S1+ / Lv.40+`.",
+      "",
+      "| Ngày GAR | Chủ Đề | Nguồn Điểm |",
+      "| :---: | :--- | :--- |",
+      "| **Ngày 4 (Thứ 5)** | **Triệu Hồi Anh Hùng** | **Mảnh Trang Bị Độc Quyền (`6.000đ/mảnh`)** |",
+      "",
+      "> [!WARNING]",
+      "> **Lưu ý về Sự Kiện Trang Trí:** Sự kiện *Tăng Cấp Đồ Trang Trí* **KHÔNG cộng điểm**.",
+      "",
+      "| Rương | Điểm | Thưởng |",
+      "| :---: | :---: | :--- |",
+      "| **Rương 1** | `12.000` | `Huy Chương Vinh Dự x50` |",
+      "",
+      "> [!NOTE]",
+      "> **Ghi chú đa mùa giải:** Ở **Pre-Season / S0** mốc điểm sẽ điều chỉnh.",
+      "",
+      "| Giai Đoạn | Tình Trạng | Chiến Thuật |",
+      "| :--- | :--- | :--- |",
+      "| **S1+** | Mở `Xu Vinh Quang` | Ưu tiên `Hồn Đá Đỏ` |",
+      "",
+      "1. Kiểm tra `Thú Cưng / Bí Bảo / Trang Bị`.",
+      "2. Kiểm tra `Quân Bị Dũng Sĩ`.",
+      "3. Kiểm tra `Xây Lãnh Thổ`.",
+      "4. Kiểm tra `Bồi Dưỡng Anh Hùng`.",
+      "5. Kiểm tra `Rồng Đen`.",
+      "",
+      "> [!TIP]",
+      "> **6 thói quen giúp F2P chạm Rương 6–9:**",
+      "> 1. **Mẹo 1:** Giữ `09:00`.",
+      "> 2. **Mẹo 2:** Cắm mỏ `09:05`.",
+      "> 3. **Mẹo 3:** Nâng `T-1 ➔ T`.",
+      "> 4. **Mẹo 4:** Dừng `360k`.",
+      "> 5. **Mẹo 5:** Chia nửa đồ.",
+      "> 6. **Mẹo 6:** Đào `Kim Cương`.",
+    ].join("\n");
+
+    const parsed = parseImportedMarkdownFile("cam-nang-quan-bi-hoi-gar-vi.md", garMd, Buffer.byteLength(garMd));
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+
+    const { container } = render(
+      <GuideMarkdownRenderer markdown={parsed.body} locale="vi" />
+    );
+
+    expect(screen.getAllByText("GHI CHÚ")).toHaveLength(2);
+    expect(screen.getAllByText("QUAN TRỌNG")).toHaveLength(1);
+    expect(screen.getAllByText("CẢNH BÁO")).toHaveLength(1);
+    expect(screen.getAllByText("MẸO TỐI ƯU")).toHaveLength(1);
+    expect(screen.getAllByTestId("markdown-table-scroll-hint")).toHaveLength(3);
+
+    const orderedLists = container.querySelectorAll("ol");
+    expect(orderedLists).toHaveLength(3);
+    expect(orderedLists[0]?.querySelectorAll("li")).toHaveLength(3);
+    expect(orderedLists[1]?.querySelectorAll("li")).toHaveLength(5);
+    expect(orderedLists[2]?.querySelectorAll("li")).toHaveLength(6);
+
+    const rateCode = screen.getByText("6.000đ/mảnh").closest("code");
+    expect(rateCode?.getAttribute("data-entity-id")).toBeNull();
+    const slashCode = screen.getByText("Thú Cưng / Bí Bảo / Trang Bị").closest("code");
+    expect(slashCode?.getAttribute("data-entity-id")).toBeNull();
+  });
 });
