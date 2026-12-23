@@ -105,4 +105,43 @@ describe("GuideMarkdownRenderer & guide-markdown utils (AC-GUIDE-15,16,21)", () 
     const oversized = parseImportedMarkdownFile("big.md", "a", 512_001);
     expect(oversized.ok).toBe(false);
   });
+
+  it("renders GitHub alerts with intact paragraphs, ordered lists, and semantic badges without splitting inline tokens into bullets", () => {
+    const md = [
+      "> [!NOTE]",
+      "> **Phạm vi áp dụng:** Chuẩn hóa cho **Pre-Season**, **S0 ổn định** và `S1+`.",
+      "",
+      "> [!IMPORTANT]",
+      "> **Lưu ý phân tầng:**",
+      "> 1. **Pre-Season:** Thứ tự ngày bị đảo.",
+      "> 2. **S0 ổn định:** Chạy lịch cố định.",
+      "",
+      "> [!TIP]",
+      "> **6 thói quen:**",
+      "> 1. **Mẹo 1:** Giữ `09:00`.",
+      "> 2. **Mẹo 2:** Nâng `T-1 ➔ T`.",
+      "",
+      "> [!WARNING]",
+      "> **Cảnh báo trang trí:** Không cộng điểm.",
+      "",
+      "> [!CAUTION]",
+      "> **Bẫy đỏ:** Không tiêu nhầm.",
+    ].join("\n");
+
+    const { container } = render(
+      <GuideMarkdownRenderer markdown={md} locale="vi" />
+    );
+
+    expect(screen.getByText("GHI CHÚ")).toBeDefined();
+    expect(screen.getByText("QUAN TRỌNG")).toBeDefined();
+    expect(screen.getByText("MẸO TỐI ƯU")).toBeDefined();
+    expect(screen.getByText("CẢNH BÁO")).toBeDefined();
+    expect(screen.getByText("BẪY ĐỎ")).toBeDefined();
+
+    expect(container.querySelectorAll("ul")).toHaveLength(0);
+    const orderedLists = container.querySelectorAll("ol");
+    expect(orderedLists).toHaveLength(2);
+    expect(orderedLists[0]?.querySelectorAll("li")).toHaveLength(2);
+    expect(orderedLists[1]?.querySelectorAll("li")).toHaveLength(2);
+  });
 });

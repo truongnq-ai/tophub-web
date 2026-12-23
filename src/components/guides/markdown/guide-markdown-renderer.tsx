@@ -22,8 +22,8 @@ const ALERT_MARKER_RE = /^\[!(TIP|NOTE|IMPORTANT|WARNING|CAUTION)\]\s*/i;
 
 const ALERT_VARIANT_MAP: Record<string, CalloutVariant> = {
   TIP: "tip",
-  NOTE: "rule",
-  IMPORTANT: "warning",
+  NOTE: "note",
+  IMPORTANT: "important",
   WARNING: "warning",
   CAUTION: "danger",
 };
@@ -44,12 +44,162 @@ function extractPlainText(node: React.ReactNode): string {
     return String(node);
   }
   if (Array.isArray(node)) {
-    return node.map(extractPlainText).join("\n");
+    return node.map(extractPlainText).join("");
   }
   if (React.isValidElement<{ children?: React.ReactNode }>(node)) {
     return extractPlainText(node.props.children);
   }
   return "";
+}
+
+function stripLeadingAlertMarkerFromNode(
+  node: React.ReactNode,
+  markerLen: number
+): { node: React.ReactNode; remaining: number } {
+  if (markerLen <= 0) return { node, remaining: 0 };
+  if (typeof node === "string") {
+    if (node.length <= markerLen) {
+      return { node: "", remaining: markerLen - node.length };
+    }
+    return { node: node.slice(markerLen).replace(/^\s+/, ""), remaining: 0 };
+  }
+  if (Array.isArray(node)) {
+    let rem = markerLen;
+    const mapped = node.map((child) => {
+      if (rem <= 0) return child;
+      const res = stripLeadingAlertMarkerFromNode(child, rem);
+      rem = res.remaining;
+      return res.node;
+    });
+    return { node: mapped, remaining: rem };
+  }
+  if (React.isValidElement<{ children?: React.ReactNode }>(node)) {
+    const res = stripLeadingAlertMarkerFromNode(node.props.children, markerLen);
+    return {
+      node: React.cloneElement(node, undefined, res.node),
+      remaining: res.remaining,
+    };
+  }
+  return { node, remaining: markerLen };
+}
+
+function splitFirstTextNewline(
+  nodes: React.ReactNode[]
+): { titleNodes: React.ReactNode[]; restNodes: React.ReactNode[] } | null {
+  for (let i = 0; i < nodes.length; i++) {
+    const child = nodes[i];
+    if (typeof child === "string") {
+      const nlIdx = child.indexOf("\n");
+      if (nlIdx !== -1) {
+        const before = child.slice(0, nlIdx).trim();
+        const after = child.slice(nlIdx + 1).replace(/^\s+/, "");
+        const titleNodes = [...nodes.slice(0, i), ...(before ? [before] : [])];
+        const restNodes = [...(after ? [after] : []), ...nodes.slice(i + 1)];
+        return { titleNodes, restNodes };
+      }
+    }
+  }
+  return null;
+}
+
+function parseAlertBlockquote(
+  children: React.ReactNode,
+  locale: GuideLocale
+): {
+  variant: CalloutVariant;
+  titleNode: React.ReactNode;
+  bodyNodes: React.ReactNode[];
+} | null {
+  const rawBlocks = React.Children.toArray(children).filter(
+    (node) => !(typeof node === "string" && node.trim() === "")
+  );
+  if (rawBlocks.length === 0) return null;
+
+  const firstBlock = rawBlocks[0];
+  const rawFirstText = extractPlainText(firstBlock);
+  const firstText = rawFirstText.trimStart();
+  const markerMatch = ALERT_MARKER_RE.exec(firstText);
+  if (!markerMatch) return null;
+
+  const key = markerMatch[1].toUpperCase();
+  const variant = ALERT_VARIANT_MAP[key];
+  if (!variant) return null;
+
+  const leadingWhitespaceLen = rawFirstText.length - firstText.length;
+  const strippedFirstBlock = stripLeadingAlertMarkerFromNode(
+    firstBlock,
+    leadingWhitespaceLen + markerMatch[0].length
+  ).node;
+
+  const defaultTitle = DEFAULT_ALERT_TITLES[key]?.[locale] ?? key;
+
+  if (
+    React.isValidElement<{ children?: React.ReactNode }>(strippedFirstBlock)
+  ) {
+    const pChildren = React.Children.toArray(
+      strippedFirstBlock.props.children
+    ).filter((n) => !(typeof n === "string" && n === ""));
+
+    const nlSplit = splitFirstTextNewline(pChildren);
+    if (nlSplit && extractPlainText(nlSplit.titleNodes).trim()) {
+      const hasRest = extractPlainText(nlSplit.restNodes).trim().length > 0;
+      const bodyNodes = [
+        ...(hasRest
+          ? [React.cloneElement(strippedFirstBlock, undefined, nlSplit.restNodes)]
+          : []),
+        ...rawBlocks.slice(1),
+      ];
+      return {
+        variant,
+        titleNode: nlSplit.titleNodes,
+        bodyNodes,
+      };
+    }
+
+    if (rawBlocks.length > 1 && pChildren.length <= 2) {
+      const pText = extractPlainText(pChildren).trim();
+      if (pText && (pText.endsWith(":") || pText.endsWith("："))) {
+        return {
+          variant,
+          titleNode: pChildren,
+          bodyNodes: rawBlocks.slice(1),
+        };
+      }
+    }
+
+    const firstInline = pChildren[0];
+    if (
+      pChildren.length > 1 &&
+      React.isValidElement<{ children?: React.ReactNode }>(firstInline)
+    ) {
+      const leadText = extractPlainText(firstInline).trim();
+      if (leadText.endsWith(":") || leadText.endsWith("：")) {
+        const restInParagraph = pChildren.slice(1).map((n, idx) =>
+          idx === 0 && typeof n === "string" ? n.replace(/^\s+/, "") : n
+        );
+        return {
+          variant,
+          titleNode: firstInline,
+          bodyNodes: [
+            React.cloneElement(strippedFirstBlock, undefined, restInParagraph),
+            ...rawBlocks.slice(1),
+          ],
+        };
+      }
+    }
+
+    return {
+      variant,
+      titleNode: defaultTitle,
+      bodyNodes: [strippedFirstBlock, ...rawBlocks.slice(1)],
+    };
+  }
+
+  return {
+    variant,
+    titleNode: defaultTitle,
+    bodyNodes: [strippedFirstBlock, ...rawBlocks.slice(1)],
+  };
 }
 
 export function GuideMarkdownRenderer({
@@ -120,31 +270,23 @@ export function GuideMarkdownRenderer({
     ),
     hr: () => <hr className="my-6 border-border/60" />,
     blockquote: ({ children }) => {
-      const rawText = extractPlainText(children)
-        .replace(/\n{2,}/g, "\n")
-        .trim();
-      const markerMatch = ALERT_MARKER_RE.exec(rawText);
-      if (markerMatch) {
-        const key = markerMatch[1].toUpperCase();
-        const variant = ALERT_VARIANT_MAP[key];
-        if (variant) {
-          const rest = rawText.slice(markerMatch[0].length).trim();
-          const lines = rest.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
-          const title =
-            lines[0] ?? DEFAULT_ALERT_TITLES[key]?.[locale] ?? key;
-          const content =
-            lines.length > 1 ? lines.slice(1).join("\n") : rest || title;
-          return (
-            <div className="my-4">
-              <CalloutBox
-                variant={variant}
-                title={title}
-                content={content}
-                locale={locale}
-              />
-            </div>
-          );
-        }
+      const alert = parseAlertBlockquote(children, locale);
+      if (alert) {
+        return (
+          <div className="my-4">
+            <CalloutBox
+              variant={alert.variant}
+              title=""
+              titleNode={alert.titleNode}
+              content=""
+              locale={locale}
+            >
+              <div className="space-y-2 [&>*:first-child]:mt-0 [&>*:last-child]:mb-0">
+                {alert.bodyNodes}
+              </div>
+            </CalloutBox>
+          </div>
+        );
       }
 
       return (

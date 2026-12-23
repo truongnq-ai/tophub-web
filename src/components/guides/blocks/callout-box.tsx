@@ -2,7 +2,9 @@ import React from "react";
 import {
   AlertOctagon,
   AlertTriangle,
+  Info,
   Lightbulb,
+  ShieldAlert,
   ShieldCheck,
 } from "lucide-react";
 import type { CalloutVariant, GuideLocale } from "@/content/guides/types";
@@ -13,6 +15,8 @@ interface CalloutBoxProps {
   variant: CalloutVariant;
   title: string;
   content: string;
+  titleNode?: React.ReactNode;
+  children?: React.ReactNode;
   locale?: GuideLocale;
 }
 
@@ -67,12 +71,34 @@ const variantStyles: Record<
     accentColor: "amber",
     Icon: ShieldCheck,
   },
+  note: {
+    topGlow: "from-sky-500 via-sky-500/50 to-transparent",
+    iconFrame: "border-sky-500/25 bg-sky-500/10 text-sky-500",
+    badgeClass:
+      "bg-sky-500/15 text-sky-700 dark:text-sky-300 border-sky-500/35",
+    badgeLabel: { vi: "GHI CHÚ", en: "NOTE" },
+    titleColor: "text-sky-600 dark:text-sky-400",
+    accentColor: "sky",
+    Icon: Info,
+  },
+  important: {
+    topGlow: "from-amber-500 via-orange-400/60 to-transparent",
+    iconFrame: "border-amber-500/30 bg-amber-500/15 text-amber-500",
+    badgeClass:
+      "bg-amber-500/20 text-amber-800 dark:text-amber-300 border-amber-500/40",
+    badgeLabel: { vi: "QUAN TRỌNG", en: "IMPORTANT" },
+    titleColor: "text-amber-600 dark:text-amber-300",
+    accentColor: "amber",
+    Icon: ShieldAlert,
+  },
 };
 
 export function CalloutBox({
   variant,
   title,
   content,
+  titleNode,
+  children,
   locale = "vi",
 }: CalloutBoxProps) {
   const style = variantStyles[variant];
@@ -112,21 +138,31 @@ export function CalloutBox({
               style.titleColor
             )}
           >
-            <RichGuideText
-              text={title}
-              variant="inline"
-              locale={locale}
-              accentColor={style.accentColor}
-            />
+            {titleNode ? (
+              titleNode
+            ) : (
+              <RichGuideText
+                text={title}
+                variant="inline"
+                locale={locale}
+                accentColor={style.accentColor}
+              />
+            )}
           </h4>
         </div>
-        <RichGuideText
-          text={content}
-          variant="structured-brief"
-          locale={locale}
-          accentColor={style.accentColor}
-          className="text-foreground leading-relaxed text-sm sm:text-base"
-        />
+        {children ? (
+          <div className="text-foreground leading-relaxed text-sm sm:text-base [&>*:first-child]:mt-0 [&>*:last-child]:mb-0">
+            {children}
+          </div>
+        ) : (
+          <RichGuideText
+            text={content}
+            variant="structured-brief"
+            locale={locale}
+            accentColor={style.accentColor}
+            className="text-foreground leading-relaxed text-sm sm:text-base"
+          />
+        )}
       </div>
     </div>
   );
