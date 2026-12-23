@@ -144,4 +144,24 @@ describe("GuideMarkdownRenderer & guide-markdown utils (AC-GUIDE-15,16,21)", () 
     expect(orderedLists[0]?.querySelectorAll("li")).toHaveLength(2);
     expect(orderedLists[1]?.querySelectorAll("li")).toHaveLength(2);
   });
+
+  it("renders a mobile-only horizontal swipe hint and responsive th wrapping on Markdown tables", () => {
+    const md = [
+      "| Ngày GAR | Chủ Đề Ngày | Nguồn Ghi Điểm |",
+      "| :---: | :--- | :--- |",
+      "| **Ngày 1** | **Xây Nội Thành** | +40đ / LC |",
+    ].join("\n");
+
+    const { container } = render(
+      <GuideMarkdownRenderer markdown={md} locale="vi" />
+    );
+
+    const hint = screen.getByTestId("markdown-table-scroll-hint");
+    expect(hint.className).toContain("sm:hidden");
+    expect(hint.textContent).toContain("Vuốt ngang");
+
+    const firstTh = container.querySelector("th");
+    expect(firstTh?.className).toContain("sm:whitespace-nowrap");
+    expect(firstTh?.className).not.toMatch(/(?:^|\s)whitespace-nowrap(?:\s|$)/);
+  });
 });

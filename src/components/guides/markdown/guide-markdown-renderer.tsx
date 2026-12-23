@@ -296,10 +296,24 @@ export function GuideMarkdownRenderer({
       );
     },
     table: ({ children }) => (
-      <div className="my-5 w-full overflow-x-auto rounded-2xl border-0 sm:border sm:border-border/70 bg-muted/25 sm:bg-card/60">
-        <table className="w-full border-collapse text-left font-sans text-sm">
-          {children}
-        </table>
+      <div className="my-5 space-y-1.5">
+        <div
+          data-testid="markdown-table-scroll-hint"
+          className="flex items-center justify-end gap-1.5 text-xs font-sans text-muted-foreground sm:hidden"
+        >
+          <span aria-hidden="true">←</span>
+          <span>
+            {locale === "vi"
+              ? "Vuốt ngang để xem đầy đủ bảng"
+              : "Swipe horizontally to view full table"}
+          </span>
+          <span aria-hidden="true">→</span>
+        </div>
+        <div className="w-full overflow-x-auto overscroll-x-contain rounded-2xl border border-border/60 bg-muted/25 sm:border-border/70 sm:bg-card/60">
+          <table className="w-full border-collapse text-left font-sans text-sm">
+            {children}
+          </table>
+        </div>
       </div>
     ),
     thead: ({ children }) => (
@@ -308,7 +322,7 @@ export function GuideMarkdownRenderer({
       </thead>
     ),
     th: ({ children }) => (
-      <th className="px-3.5 py-2.5 font-sans font-bold text-sm text-foreground whitespace-nowrap">
+      <th className="min-w-[96px] px-3 py-2.5 sm:px-3.5 font-sans font-bold text-sm text-foreground sm:whitespace-nowrap align-bottom">
         {children}
       </th>
     ),
